@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-alpha.9] - 2026-11-29
+
+### Added
+
+- Export the task list's SimpleGrid and its column types for standalone editable tables.
+
 ## [0.2.0-alpha.8] - 2026-11-29
 
 ### Added
