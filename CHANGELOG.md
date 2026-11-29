@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-alpha.7] - 2026-11-29
+
+### Fixes
+
+- Preserve localized decimal values in task-list progress and duration edits.
+
 ## [0.2.0-alpha.6] - 2026-11-29
 
 ### Fixes

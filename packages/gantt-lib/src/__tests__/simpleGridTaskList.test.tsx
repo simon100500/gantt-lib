@@ -596,6 +596,15 @@ describe('SimpleGrid inside GanttChart', () => {
     expect(onScheduleIntent).not.toHaveBeenCalled();
     expect(fireEvent.keyDown(screen.getByRole('grid', { name: 'Список задач' }), { key: 'z', ctrlKey: true })).toBe(true);
   });
+
+  it('preserves fractional percentages with a comma or a dot in a controlled batch', async () => {
+    const onTaskListBatchEdit = vi.fn();
+    const { container } = render(<GanttChart tasks={tasks} showTaskList onTasksChange={vi.fn()}
+      onScheduleIntent={vi.fn()} onTaskListBatchEdit={onTaskListBatchEdit} />);
+    fireEvent.click(screen.getByTestId('sg-cell-0-progress'));
+    fireEvent.paste(container.querySelector('[data-sg]')!, { clipboardData: { getData: () => '25,5\n50.25' } });
+    await waitFor(() => expect(onTaskListBatchEdit.mock.calls[0][0].map(({ task }: { task: Task }) => task.progress)).toEqual([25.5, 50.25]));
+  });
   it('collapses the same children from grid and chart', () => {
     const tree = [{ ...tasks[0], id: 'p', name: 'Parent' }, { ...tasks[1], parentId: 'p' }];
     const { container } = render(<GanttChart tasks={tree} showTaskList onTasksChange={vi.fn()} />);

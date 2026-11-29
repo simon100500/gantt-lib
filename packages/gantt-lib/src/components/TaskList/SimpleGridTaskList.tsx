@@ -25,6 +25,7 @@ import {
   validateDependencies,
 } from '../../core/scheduling';
 import { SimpleGrid } from '../SimpleGridVendor/SimpleGrid';
+import { parseGridNumber } from '../SimpleGridVendor/utils';
 import type { SimpleGridColumn, SimpleGridEditorProps, SimpleGridRowDropPlacement } from '../SimpleGridVendor/types';
 import { GenerationSkeletonRows } from '../GenerationSkeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover';
@@ -1081,13 +1082,13 @@ function SimpleGridTaskListInner<TTask extends Task>({
         getValue: task => String(getDurationFor(task) ?? ''),
         commitEqualValue: (task, value) => !!value && !!task.startDate !== !!task.endDate && !parents.has(task.id),
         setValue: (task, value) => {
+          const duration = parseGridNumber(value);
           const hasRange = !!task.startDate && !!task.endDate;
           if (!hasRange && parents.has(task.id)) return task;
           if ((!task.startDate && !task.endDate) || (!hasRange && !value)) {
-            return { ...task, durationDays: value ? Number(value) : undefined };
+            return { ...task, durationDays: duration ?? undefined };
           }
-          if (!value) return task;
-          const duration = Number(value);
+          if (duration === null) return task;
           const type = duration === 0 ? 'milestone' : task.type === 'milestone' ? 'task' : task.type;
           if (task.startDate) {
             const endDate = type === 'milestone' ? task.startDate : toISODate(
@@ -1107,7 +1108,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
         isDisabled: task => !onTaskEdit || !!task.locked,
         validation: { type: 'number', min: 0, max: 100 },
         getValue: task => String(task.progress ?? 0),
-        setValue: (task, value) => ({ ...task, progress: Number(value) }),
+        setValue: (task, value) => ({ ...task, progress: parseGridNumber(value) ?? 0 }),
         renderValue: renderProgressCell,
       },
       {
