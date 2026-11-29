@@ -2,7 +2,7 @@
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
 // SCOPE: Present visible task rows, shared geometry, hierarchy connector lines, dependency chips, date pins beside dates and editable fields; delegate mutations to GanttChart.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip and host callbacks.
-// OUTPUTS: SimpleGrid row changes, dependency edits, inline insertion and expand/collapse events.
+// OUTPUTS: Validated SimpleGrid row changes, dependency edits, inline insertion and expand/collapse events.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -117,6 +117,7 @@ interface Props<TTask extends Task> {
   collapsed: Set<string>;
   onToggleCollapse: (id: string) => void;
   onChange: (rows: Task[], editedColumnId?: string) => boolean;
+  externalUndoRedo?: boolean;
   onPasteOverflow?: () => void;
   nameReadOnly: boolean;
   readOnly: boolean;
@@ -186,7 +187,7 @@ function formatDependencyPrintLabel(
 }
 
 function SimpleGridTaskListInner<TTask extends Task>({
-  tasks, allTasks, rowHeight, rowHeights, headerHeight, width, show, collapsed, onToggleCollapse, onChange,
+  tasks, allTasks, rowHeight, rowHeights, headerHeight, width, show, collapsed, onToggleCollapse, onChange, externalUndoRedo,
   nameReadOnly, readOnly, hiddenColumns: controlledHiddenColumns, onHiddenColumnsChange,
   columnWidths, onColumnWidthsChange, additionalColumns = EMPTY_COLUMNS,
   error, onTaskSelect, selectedTaskId, enableTaskMultiSelect,
@@ -1137,10 +1138,11 @@ function SimpleGridTaskListInner<TTask extends Task>({
           id: column.id, title: typeof column.header === 'string' ? column.header : column.id,
           headerContent: column.header, width: Math.max(column.minWidth ?? 40, column.width ?? 120),
           minWidth: column.minWidth,
-          align: column.align, readOnly: !canEdit, isDisabled: task => !!task.locked,
+          align: column.align, readOnly: !canEdit, isDisabled: task => !!task.locked || !!textEditor?.isDisabled?.(task),
           ...(textEditor ? {
             getValue: textEditor.getValue,
             setValue: (task: TTask, value: string) => ({ ...task, ...textEditor.setValue(task, value), id: task.id }),
+            validation: textEditor.validation,
             editorStyle: () => ({ ...wrappedTextEditorStyle, paddingInline: 8 }),
           } : canEdit && {
             getValue: () => '', setValue: (task: TTask) => task,
@@ -1266,6 +1268,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
       columns={columns}
       rowKey={taskKey}
       onChange={onChange}
+      externalUndoRedo={externalUndoRedo}
       onEditPreview={(task, columnId) => setDurationPreview(columnId === 'duration' ? task : null)}
       createRow={() => { throw new Error('Добавление задач выполняется через GanttChart'); }}
       allowRowInsert={false}

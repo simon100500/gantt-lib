@@ -5,7 +5,7 @@
 // INPUTS: Chart props and task progressAggregation policies.
 // OUTPUTS: Parent dates and fixed boundaries remain consistent; manual percentages survive presentation grouping.
 // INPUTS: Optional consumer action/menu renderers and task callbacks.
-// OUTPUTS: Capability-checked row operations and fixed-date field edits delivered to the host mutation callback, with optional per-task pin visibility and access.
+// OUTPUTS: Capability-checked row operations, fixed-date field edits and optional direct grid batches delivered to their host callbacks.
 // INSERTION: Keep space for the inline draft in both panes without adding it to the task data or row indices.
 // END_MODULE_CONTRACT
 
@@ -490,6 +490,8 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   onTasksChange?: (tasks: TTask[]) => void;
   /** Semantic scheduling operation completed by the user. */
   onScheduleIntent?: (intent: GanttScheduleIntent) => void;
+  /** Persist a grid batch atomically. Rows contain direct edits before scheduling and progress cascades. The host owns undo and redo. */
+  onTaskListBatchEdit?: (edits: ReadonlyArray<{ previous: TTask; task: TTask }>) => void | Promise<void>;
   /** Optional callback for dependency validation results */
   onValidateDependencies?: (result: ValidationResult) => void;
   /** Enable automatic shifting of dependent tasks when predecessor moves (default: false) */
@@ -798,6 +800,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     containerHeight,
     onTasksChange,
     onScheduleIntent,
+    onTaskListBatchEdit,
     onValidateDependencies,
     enableAutoSchedule,
     disableConstraints,
@@ -2665,7 +2668,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   }, []);
 
   // START_BLOCK_SIMPLEGRID_TASK_UPDATES
-  // One grid change is one transaction; controlled scheduling accepts only one date intent.
+  // Direct grid batches belong to the host before any local scheduling or progress cascade.
   const [simpleGridError, setSimpleGridError] = useState('');
   const handleGridPasteOverflow = useCallback(() => {
     setSimpleGridError('Вставка выходит за пределы существующих задач');
@@ -2718,6 +2721,23 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     }
     if (dateEdits.some(({ task }) => task.type === 'milestone' && dateKey(task.startDate) !== dateKey(task.endDate))) {
       return reject('Для вехи начало и окончание должны совпадать');
+    }
+    const batch = edits.length > 1 || (!editedColumnId && (
+      Number(onlyEdit.starts) + Number(onlyEdit.ends) + Number(onlyEdit.progress) + Number(onlyEdit.kind) + onlyEdit.fields.length > 1
+    ));
+    const customEdit = onTaskListBatchEdit && !batch && additionalColumns?.some(({ textEditor }) => textEditor
+      && textEditor.getValue(onlyEdit.original as TTask) !== textEditor.getValue(onlyEdit.task as TTask));
+    if ((batch || customEdit) && onTaskListBatchEdit) {
+      if (dateEdits.some(({ task }) => isTaskParent(task.id, normalizedTasks))) {
+        return reject('Пакетное изменение дат родительских задач недоступно');
+      }
+      setSimpleGridError('');
+      void Promise.resolve().then(() => onTaskListBatchEdit(edits.map(({ original, task }) => ({
+        previous: original as TTask, task: task as TTask,
+      })))).catch((error: unknown) => {
+        setSimpleGridError(error instanceof Error ? error.message : 'Не удалось сохранить пакетное изменение');
+      });
+      return true;
     }
     if (onScheduleIntent && dateEdits.some(({ task }) => !!task.startDate && !!task.endDate)) {
       const [edit] = dateEdits;
@@ -2775,7 +2795,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
       && JSON.stringify(task) !== JSON.stringify(normalizedTasks[index]));
     if (updates.length) onTasksChange?.(updates as TTask[]);
     return updates.length > 0;
-  }, [visibleTasks, normalizedTasks, onScheduleIntent, onTasksChange, handleTaskChange, disableConstraints, businessDays, isCustomWeekend]);
+  }, [visibleTasks, normalizedTasks, additionalColumns, onScheduleIntent, onTaskListBatchEdit, onTasksChange, handleTaskChange, disableConstraints, businessDays, isCustomWeekend]);
   // END_BLOCK_SIMPLEGRID_TASK_UPDATES
 
   return (
@@ -2810,6 +2830,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             collapsed={collapsedParentIds}
             onToggleCollapse={handleToggleCollapse}
             onChange={handleSimpleGridChange}
+            externalUndoRedo={!!onTaskListBatchEdit}
             onPasteOverflow={handleGridPasteOverflow}
             nameReadOnly={disableTaskNameEditing || !onTasksChange}
             readOnly={!onTasksChange && !onScheduleIntent}

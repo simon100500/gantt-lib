@@ -290,6 +290,8 @@ export interface SimpleGridProps<T> {
   onCollapsedGroupIdsChange?: (ids: string[]) => void;
   rowKey: (row: T) => string;
   onChange: (rows: T[], editedColumnId?: string) => void | boolean;
+  /** Leave keyboard undo/redo and row history to the host. */
+  externalUndoRedo?: boolean;
   /** Transient edited row, including the current draft; null when editing ends. */
   onEditPreview?: (row: T | null, columnId?: string) => void;
   createRow: () => T;

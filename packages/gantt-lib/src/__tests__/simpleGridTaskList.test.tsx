@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
-// SCOPE: Column sizing, date pin placement and row capability, insertion, rectangular paste, controlled rejection, and shared tree visibility.
+// SCOPE: Column sizing, date pins, insertion, direct controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
 // OUTPUTS: Atomic update or rejection and aligned tree visibility.
 // END_MODULE_CONTRACT
@@ -580,6 +580,21 @@ describe('SimpleGrid inside GanttChart', () => {
     paste(container);
     expect(onScheduleIntent).not.toHaveBeenCalled(); expect(onTasksChange).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent('Пакетное изменение дат');
+  });
+
+  it('sends one direct controlled batch before cascades and delegates keyboard undo', async () => {
+    const onTasksChange = vi.fn(); const onScheduleIntent = vi.fn();
+    const onTaskListBatchEdit = vi.fn();
+    const { container } = render(<GanttChart tasks={tasks} showTaskList businessDays={false}
+      onTasksChange={onTasksChange} onScheduleIntent={onScheduleIntent} onTaskListBatchEdit={onTaskListBatchEdit} />);
+    paste(container);
+    await waitFor(() => expect(onTaskListBatchEdit).toHaveBeenCalledExactlyOnceWith([
+      { previous: expect.objectContaining(tasks[0]), task: expect.objectContaining({ id: 'a', name: 'Site', startDate: '2026-02-03', endDate: '2026-02-07' }) },
+      { previous: expect.objectContaining(tasks[1]), task: expect.objectContaining({ id: 'b', name: 'Foundation', startDate: '2026-02-10', endDate: '2026-02-19' }) },
+    ]));
+    expect(onTasksChange).not.toHaveBeenCalled();
+    expect(onScheduleIntent).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(screen.getByRole('grid', { name: 'Список задач' }), { key: 'z', ctrlKey: true })).toBe(true);
   });
   it('collapses the same children from grid and chart', () => {
     const tree = [{ ...tasks[0], id: 'p', name: 'Parent' }, { ...tasks[1], parentId: 'p' }];

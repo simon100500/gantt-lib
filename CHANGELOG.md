@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-alpha.6] - 2026-11-29
+
+### Fixes
+
+- Let controlled charts persist direct task-list range edits as one batch and own undo and redo.
+- Validate spreadsheet edits in custom text-bound task-list columns.
+
 ## [0.2.0-alpha.5] - 2026-11-29
 
 ### Fixes

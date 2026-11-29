@@ -386,6 +386,7 @@ export function SimpleGrid<T>({
   onCollapsedGroupIdsChange,
   rowKey,
   onChange,
+  externalUndoRedo = false,
   createRow,
   readOnly = false,
   contextMenu = false,
@@ -830,8 +831,8 @@ export function SimpleGrid<T>({
   /** Commit a data mutation with one undo unit; structural edits use source rows directly. */
   const emitRows = useCallback((next: T[], sourceRowsDirect = false, editedColumnId?: string) => {
     const snapshot = snapshotOf('rows');
-    if (emit(next, editedColumnId, sourceRowsDirect)) pushUndoSnapshot('rows', snapshot);
-  }, [emit, pushUndoSnapshot, snapshotOf]);
+    if (emit(next, editedColumnId, sourceRowsDirect) && !externalUndoRedo) pushUndoSnapshot('rows', snapshot);
+  }, [emit, externalUndoRedo, pushUndoSnapshot, snapshotOf]);
 
   /** Put the selection back where an operation found it, clamped to the sheet. */
   const restoreSelection = useCallback((snap: HistoryEntry<T>['selection'], keys: string[], order = columns) => {
@@ -2215,7 +2216,7 @@ export function SimpleGrid<T>({
     // Layout-independent by key letter: z/y plus their Russian-layout
     // equivalents (Ctrl+Я / Ctrl+Н); Shift+variant always means redo.
     if ((event.ctrlKey || event.metaKey) && !event.altKey && ['z', 'y', 'я', 'н'].includes(event.key.toLowerCase())) {
-      if (editing) return; // the input keeps its native text undo
+      if (editing || externalUndoRedo) return;
       event.preventDefault();
       if (event.shiftKey || ['y', 'н'].includes(event.key.toLowerCase())) runRedo();
       else runUndo();
