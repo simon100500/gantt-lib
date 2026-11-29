@@ -1,3 +1,9 @@
+/* START_MODULE_CONTRACT
+ * PURPOSE: Style the native chart task list and its editors.
+ * SCOPE: Date cells group the pin with its date and reserve space for the calendar affordance.
+ * INPUTS: SimpleGrid state attributes and gantt-lib theme variables.
+ * OUTPUTS: Aligned dates and visible, independently actionable date controls.
+ * END_MODULE_CONTRACT */
 .gantt-simple-grid.gantt-tl-overlay {
   width: max-content;
   min-width: 0;
@@ -274,7 +280,7 @@
 
 .gantt-simple-grid .gantt-tl-date-display {
   justify-items: end;
-  padding-inline: 6px !important;
+  padding-inline: 2px 23px !important;
 }
 
 .gantt-simple-grid .gantt-tl-date-value {
@@ -283,7 +289,7 @@
   gap: 2px;
 }
 
-.gantt-simple-grid .gantt-tl-date-pin {
+.gantt-simple-grid [data-sg] .gantt-tl-date-pin {
   display: grid;
   place-items: center;
   flex: none;
@@ -293,7 +299,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--gantt-text-muted-color, #6b7280);
+  color: var(--gantt-date-pin-color, #5b4be7);
 }
 
 .gantt-simple-grid button.gantt-tl-date-pin { cursor: pointer; }
@@ -302,8 +308,9 @@
   background: var(--gantt-calendar-day-hover, #f3f4f6);
 }
 
-.gantt-simple-grid .gantt-tl-date-pin:is([aria-pressed="true"], [role="img"]) {
-  color: var(--gantt-date-pin-color, #5b4be7);
+.gantt-simple-grid button.gantt-tl-date-pin:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -595,7 +602,7 @@
   width: 26px;
   height: 28px;
   border-radius: 4px;
-  color: var(--gantt-calendar-text-muted);
+  color: var(--gantt-date-pin-color, #5b4be7);
   cursor: pointer;
 }
 
@@ -613,7 +620,6 @@
 
 .gantt-grid-date-picker .gantt-grid-date-pin[aria-pressed="true"] {
   background: var(--gantt-calendar-day-range);
-  color: var(--gantt-calendar-day-today-color);
 }
 
 .gantt-grid-date-picker .gantt-day-btn[data-in-range] {

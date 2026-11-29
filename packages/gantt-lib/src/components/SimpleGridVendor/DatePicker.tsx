@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Optional cell calendar with vertically scrolling Russian months, adapted from gantt-lib's Calendar.
-//   SCOPE: Calendar trigger, portal placement, keyboard dates and dismissal; the grid owns validation and writes.
+//   SCOPE: Calendar trigger, filled indicators for pinned boundaries, portal placement, keyboard dates and dismissal; the grid owns validation and writes.
 //   DEPENDS: M-GRID-UTILS
 //   LINKS: M-GRID-RUNTIME, V-M-GRID-DATE-PICKER
 // END_MODULE_CONTRACT
@@ -34,9 +34,10 @@ function PinButton({ field, onClick }: { field: DatePickerField; onClick: () => 
   const pin = field.context?.pinAction;
   if (!pin) return null;
   const label = `${pin.label}: ${field.title.toLocaleLowerCase('ru')}`;
+  const fixed = Boolean(field.context?.fixedDateEdit);
   return <button type="button" className="gantt-grid-date-pin" aria-label={label}
-    aria-pressed={!!field.context?.fixedDateEdit} title={label} onClick={onClick}>
-    <PinIcon />
+    aria-pressed={fixed} title={label} onClick={onClick}>
+    <PinIcon filled={fixed} />
   </button>;
 }
 

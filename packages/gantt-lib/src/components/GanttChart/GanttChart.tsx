@@ -5,7 +5,7 @@
 // INPUTS: Chart props and task progressAggregation policies.
 // OUTPUTS: Parent dates and fixed boundaries remain consistent; manual percentages survive presentation grouping.
 // INPUTS: Optional consumer action/menu renderers and task callbacks.
-// OUTPUTS: Capability-checked row operations and fixed-date field edits delivered to the host mutation callback.
+// OUTPUTS: Capability-checked row operations and fixed-date field edits delivered to the host mutation callback, with optional per-task pin visibility and access.
 // INSERTION: Keep space for the inline draft in both panes without adding it to the task data or row indices.
 // END_MODULE_CONTRACT
 
@@ -612,8 +612,8 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   renderTaskListActions?: (context: TaskListActionContext<TTask>) => React.ReactNode;
   /** Replace/compose the menu; commands contains the configured taskListMenuCommands UI. */
   renderTaskListMenu?: (context: TaskListActionContext<TTask>, commands: React.ReactNode) => React.ReactNode;
-  /** Show pin controls and indicators in task-list date cells (default: true). */
-  showTaskDatePins?: boolean;
+  /** Show pins in date cells (default: true). A predicate also restricts calendar pin controls by task. */
+  showTaskDatePins?: boolean | ((task: TTask) => boolean);
   /** Optional consumer-owned action beside each task date, replacing the built-in cell pins. */
   renderTaskDateAction?: (task: TTask, boundary: 'start' | 'end') => React.ReactNode;
   /** Hide row action controls in the TaskList for table-like read/edit presentations. */

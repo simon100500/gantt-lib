@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
-// SCOPE: Column sizing, insertion, rectangular paste, controlled rejection, and shared tree visibility.
+// SCOPE: Column sizing, date pin placement and row capability, insertion, rectangular paste, controlled rejection, and shared tree visibility.
 // INPUTS: User events on GanttChart.
 // OUTPUTS: Atomic update or rejection and aligned tree visibility.
 // END_MODULE_CONTRACT
@@ -27,6 +27,23 @@ function positionGridRows() {
 }
 
 describe('SimpleGrid inside GanttChart', () => {
+  it('keeps native pins beside their date and respects the row policy in both the cell and calendar', () => {
+    const onTasksChange = vi.fn();
+    render(<GanttChart tasks={tasks} showTaskList onTasksChange={onTasksChange}
+      showTaskDatePins={task => task.id === 'a'} />);
+    const editable = screen.getByTestId('sg-cell-0-startDate');
+    const pin = within(editable).getByRole('button', { name: 'Закрепить начало' });
+    expect(pin.nextElementSibling).toHaveTextContent('02.02.26');
+    fireEvent.click(pin);
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([{
+      ...tasks[0], fixedStartDate: '2026-02-02',
+    }]);
+    const excluded = screen.getByTestId('sg-cell-1-startDate');
+    expect(within(excluded).queryByRole('button', { name: 'Закрепить начало' })).toBeNull();
+    fireEvent.click(within(excluded).getByRole('button', { name: 'Открыть календарь: Начало' }));
+    expect(screen.getByRole('dialog').querySelector('.gantt-grid-date-pin')).toBeNull();
+  });
+
   it('uses the name column for the initial panel width and honors explicit column widths', () => {
     const props = { tasks, showTaskList: true, taskListWidth: 420,
       hiddenTaskListColumns: ['startDate', 'endDate', 'duration', 'progress', 'dependencies'] };

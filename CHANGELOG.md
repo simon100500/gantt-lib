@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-alpha.5] - 2026-11-29
+
+### Fixes
+
+- Keep violet date pins against their dates and give the calendar button its own space.
+- Allow hosts to restrict native pins to eligible task rows in the table and calendar.
+
 ## [0.2.0-alpha.4] - 2026-11-29
 
 ### Fixes

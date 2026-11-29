@@ -214,7 +214,7 @@ interface ResourcePlannerChartProps<TItem extends ResourceTimelineItem = Resourc
 | `showTaskList` | `boolean` | `false` | When `true`, displays the TaskList panel on the left side of the chart. Built-in columns are resolved through the same pipeline as `additionalColumns`. The task list supports inline editing, hierarchy actions, and synchronized scrolling. |
 | `showChart` | `boolean` | `true` | When `false`, hides the calendar chart area (timeline grid, task bars, dependencies). Useful for displaying only the task list. Combine with `showTaskList={false}` to show only the calendar. |
 | `showTaskDateLabels` | `boolean` | `true` | When `false`, omits the date range label rendered to the left of each task bar. |
-| `showTaskDatePins` | `boolean` | `true` | Shows the built-in pin in task date cells. Pin controls in the calendar remain available. |
+| `showTaskDatePins` | `boolean \| (task: TTask) => boolean` | `true` | Shows the built-in pin in task date cells. A predicate returning `false` also hides the pin controls in that task's calendar. A boolean only controls the date cells. |
 | `renderTaskDateAction` | `(task: Task, boundary: 'start' \| 'end') => ReactNode` | `undefined` | Replaces the built-in cell pin with a custom date action. |
 | `showTaskNames` | `boolean` | `true` | When `false`, omits the external task name rendered to the right of each task bar. Duration and progress labels remain independent. |
 | `printDependencyLabels` | `boolean` | `false` | When `true`, renders task-list dependencies as compact text such as `[1.1]ОН+5, [1.2]НН` for print/PDF layouts instead of interactive chips. |

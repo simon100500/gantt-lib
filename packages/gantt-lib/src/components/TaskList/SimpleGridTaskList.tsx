@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
-// SCOPE: Present visible task rows, shared geometry, hierarchy connector lines, dependency chips, duration/progress/date displays and editable fields; delegate mutations to GanttChart.
+// SCOPE: Present visible task rows, shared geometry, hierarchy connector lines, dependency chips, date pins beside dates and editable fields; delegate mutations to GanttChart.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip and host callbacks.
 // OUTPUTS: SimpleGrid row changes, dependency edits, inline insertion and expand/collapse events.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
@@ -43,6 +43,7 @@ import './SimpleGridTaskList.css';
 
 const NO_FILTERS: [] = [];
 const EMPTY_COLUMNS: [] = [];
+const DATE_COLUMN_WIDTH = 96;
 const taskKey = (task: Task) => task.id;
 const LINK_TYPE_ORDER: LinkType[] = ['FS', 'SS', 'FF', 'SF'];
 const wrappedTextEditorStyle: React.CSSProperties = {
@@ -150,7 +151,7 @@ interface Props<TTask extends Task> {
   menuCommands?: TaskListMenuCommand<TTask>[];
   renderActions?: (context: TaskListActionContext<TTask>) => React.ReactNode;
   renderMenu?: (context: TaskListActionContext<TTask>, commands: React.ReactNode) => React.ReactNode;
-  showTaskDatePins?: boolean;
+  showTaskDatePins?: boolean | ((task: TTask) => boolean);
   renderTaskDateAction?: (task: TTask, boundary: 'start' | 'end') => React.ReactNode;
   hideActions?: boolean;
   getRowClassName?: (task: TTask) => string | undefined;
@@ -584,16 +585,16 @@ function SimpleGridTaskListInner<TTask extends Task>({
 
   const getDatePin = useCallback((task: TTask, boundary: 'start' | 'end', hasAction: boolean) => getTaskDatePin({
     task, boundary, isParent: parents.has(task.id), mode: dateChangeMode, businessDays, isWeekend: weekendPredicate,
-    canToggle: !renderTaskDateAction || hasAction,
+    canToggle: (!renderTaskDateAction || hasAction) && (typeof showTaskDatePins !== 'function' || showTaskDatePins(task)),
     onChange: onFixedDateChange ? update => onFixedDateChange([update]) : undefined,
-  }), [parents, dateChangeMode, businessDays, weekendPredicate, renderTaskDateAction, onFixedDateChange]);
+  }), [parents, dateChangeMode, businessDays, weekendPredicate, renderTaskDateAction, showTaskDatePins, onFixedDateChange]);
 
   const renderDateCell = useCallback((task: TTask, boundary: 'start' | 'end') => {
     const action = renderTaskDateAction?.(task, boundary);
     const fixedDate = getFixedTaskDate(task, boundary);
     const displayTask = durationPreview?.id === task.id ? durationPreview : task;
     const displayDate = fixedDate ?? (boundary === 'start' ? displayTask.startDate : displayTask.endDate);
-    const showPin = showTaskDatePins && !renderTaskDateAction;
+    const showPin = !renderTaskDateAction && (typeof showTaskDatePins === 'function' ? showTaskDatePins(task) : showTaskDatePins);
     const pin = showPin ? getDatePin(task, boundary, false).pinAction : undefined;
     const boundaryName = boundary === 'start' ? 'начало' : 'окончание';
     const pinLabel = `${fixedDate ? 'Открепить' : 'Закрепить'} ${boundaryName}`;
@@ -996,8 +997,8 @@ function SimpleGridTaskListInner<TTask extends Task>({
     const dateColumns = (['startDate', 'endDate'] as const).map<SimpleGridColumn<TTask>>(id => ({
         id,
         title: id === 'startDate' ? 'Начало' : 'Окончание',
-        width: 90,
-        minWidth: 76,
+        width: DATE_COLUMN_WIDTH,
+        minWidth: DATE_COLUMN_WIDTH,
         align: 'right' as const,
         editorStyle: () => ({ paddingInline: 6 }),
         validation: { type: 'date' as const },
@@ -1202,9 +1203,9 @@ function SimpleGridTaskListInner<TTask extends Task>({
   ), [canChangeColumnVisibility, enableTaskMultiSelect, availableColumns, canShowRowActions, hiddenColumns, controlledHiddenColumns,
     onHiddenColumnsChange, columnMenuAnchor, visibleColumns.length]);
   const configuredWidths = useMemo(() => columnWidths
-    ? Object.fromEntries(Object.entries(columnWidths).filter((entry): entry is [string, number] => (
-      typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] > 0
-    )))
+    ? Object.fromEntries(Object.entries(columnWidths)
+      .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] > 0)
+      .map(([id, width]) => [id, id === 'startDate' || id === 'endDate' ? Math.max(DATE_COLUMN_WIDTH, width) : width]))
     : undefined, [columnWidths]);
   const showNumbers = !hiddenColumns?.includes('number');
   const showSelection = !!enableTaskMultiSelect && !hiddenColumns?.includes('selection');
