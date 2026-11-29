@@ -207,6 +207,7 @@ export function MyChart() {
 ## Editing Model
 
 - Custom editors use `renderEditor`.
+- For a compound cell, set `editable: true` and provide `rowEditor` fields with IDs, titles, widths, value getters and row setters. A click selects the cell. Typing opens the detail grid and starts the first field. Tab from the last field or a click outside commits both fields. Escape discards the draft. Use `textEditor` for clipboard and fill values.
 - Only one editor is open per row at a time.
 - Only one custom cell is active globally at a time. Arrow keys move the active cell across custom columns and rows.
 - `openEditor()` and `closeEditor()` are provided in the column context.

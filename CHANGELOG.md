@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-alpha.8] - 2026-11-29
+
+### Added
+
+- Custom task-list columns can open a native compound row editor and commit its fields in one change.
+
 ## [0.2.0-alpha.7] - 2026-11-29
 
 ### Fixes

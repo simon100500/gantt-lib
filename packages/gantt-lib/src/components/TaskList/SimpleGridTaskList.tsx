@@ -1134,18 +1134,19 @@ function SimpleGridTaskListInner<TTask extends Task>({
         const native = byColumn.get(column.id);
         if (native) return native;
         const canEdit = !!column.editable && !!onTaskEdit;
-        const textEditor = column.renderEditor ? undefined : column.textEditor;
+        const textEditor = column.renderEditor && !column.rowEditor ? undefined : column.textEditor;
         return {
           id: column.id, title: typeof column.header === 'string' ? column.header : column.id,
           headerContent: column.header, width: Math.max(column.minWidth ?? 40, column.width ?? 120),
           minWidth: column.minWidth,
           align: column.align, readOnly: !canEdit, isDisabled: task => !!task.locked || !!textEditor?.isDisabled?.(task),
+          rowEditor: canEdit ? column.rowEditor : undefined,
           ...(textEditor ? {
             getValue: textEditor.getValue,
             setValue: (task: TTask, value: string) => ({ ...task, ...textEditor.setValue(task, value), id: task.id }),
             validation: textEditor.validation,
             editorStyle: () => ({ ...wrappedTextEditorStyle, paddingInline: 8 }),
-          } : canEdit && {
+          } : canEdit && !column.rowEditor && {
             getValue: () => '', setValue: (task: TTask) => task,
             editor: CustomColumnEditor<TTask>, editorData: { column, updateTask: updateCustomTask },
           }),

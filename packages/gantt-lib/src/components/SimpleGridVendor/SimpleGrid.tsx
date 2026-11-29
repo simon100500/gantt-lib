@@ -1,6 +1,7 @@
 import type {SimpleGridCellTableProps} from "./types";
 // START_MODULE_CONTRACT
 //   PURPOSE: Controlled Excel-like editable grid: table rendering, Excel-style range/row/column selection with autofill, header/gutter drag reorder of columns and rows, checkbox columns, merged cells (rowSpan/colSpan anchors with Excel-like navigation), keyboard-first in-place editing, Excel-compatible TSV clipboard, column resize, snapshot undo/redo (Ctrl+Z / Ctrl+Y) that survives host-side row transforms.
+//   COMPOUND_CELLS: A selected compound cell starts its native row editor on keyboard edit or double-click. The panel stages field edits and emits one row change on completion.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS, M-GRID-EDITORS, M-GRID-CONTEXT-MENU, M-GRID-DATE-PICKER, M-GRID-COMMENTS
 //   LINKS: M-GRID-BARREL, M-GRID-TESTS, V-M-GRID-RUNTIME, V-M-GRID-COMMENTS
@@ -693,10 +694,16 @@ export function SimpleGrid<T>({
     notifiedRowKey.current = activeRowKey;
     if (active && rows[active.row]) onActiveRowChange?.(rows[active.row]);
   }, [active, activeRowKey, onActiveRowChange, rows]);
-  const [groupRowEditor, setGroupRowEditor] = useState<{ key: string; groupId: string; anchor: HTMLElement; seed?: { columnId: string; value: string }; focus?: { columnId: string } } | null>(null);
+  const [groupRowEditor, setGroupRowEditor] = useState<({
+    key: string; anchor: HTMLElement; seed?: { columnId: string; value: string }; focus?: { columnId: string };
+  } & ({ groupId: string; columnId?: never } | { columnId: string; original: T; groupId?: never })) | null>(null);
+  const compoundDraft = useRef<T | null>(null);
   useEffect(() => { if (!groupRowEditor) setGroupRowPreview(null); }, [groupRowEditor]);
   useEffect(() => {
-    if (groupRowEditor && (!collapsedGroups.has(groupRowEditor.groupId) || !sourceRows.some((row) => rowKey(row) === groupRowEditor.key))) setGroupRowEditor(null);
+    if (groupRowEditor && (
+      (groupRowEditor.groupId !== undefined && !collapsedGroups.has(groupRowEditor.groupId))
+      || !sourceRows.some((row) => rowKey(row) === groupRowEditor.key)
+    )) setGroupRowEditor(null);
   }, [groupRowEditor, collapsedGroups, sourceRows, rowKey]);
   const [focus, setFocus] = useState<CellIndex | null>(()=>resolveViewCell(viewState?.selection?.focus,visibleRowKeys,navCols.map(index=>columns[index].id)));
   const viewRestore=useGridViewState(wrapperRef,{state:viewState,onChange:onViewStateChange,keys:visibleRowKeys,ids:navCols.map(index=>columns[index].id),active,focus});
@@ -1542,10 +1549,26 @@ export function SimpleGrid<T>({
   const cellEditable = useCallback((columnIndex: number, rowIndex: number) => {
     const column = columns[columnIndex];
     if (!column || readOnly || column.readOnly || column.chipsOnly || !column.setValue) return false;
-    if (summaryGroups.has(column.id)) return false; // a summary is aggregated: writable via fill/paste, never inline-edited
+    if (summaryGroups.has(column.id) || column.rowEditor) return false;
     if (bannerKeys.has(rowKey(rows[rowIndex]))) return false; // banner rows render no editable cells
     return !cellLocked(rows[rowIndex], sourceIndex(rowIndex), column);
   }, [bannerKeys, rowKey, columns, readOnly, rows, summaryGroups]);
+
+  const openCompoundRowEditor = (column: SimpleGridColumn<T> | undefined, rowIndex: number, seed?: string) => {
+    if (!column?.rowEditor || readOnly || column.readOnly) return false;
+    const row = rows[rowIndex];
+    if (!row || bannerKeys.has(rowKey(row)) || cellLocked(row, sourceIndex(rowIndex), column)) return false;
+    const field = column.rowEditor.find(field => field.setValue && !field.readOnly && !cellLocked(row, sourceIndex(rowIndex), field));
+    const anchor = field && ownGridElements(wrapperRef.current, `[data-testid="sg-cell-${rowIndex}-${column.id}"]`)[0];
+    if (!field || !anchor) return false;
+    compoundDraft.current = null;
+    setGroupRowPreview(null);
+    setGroupRowEditor({
+      key: rowKey(row), columnId: column.id, original: row, anchor,
+      ...(seed === undefined ? { focus: { columnId: field.id } } : { seed: { columnId: field.id, value: seed } }),
+    });
+    return true;
+  };
 
   /** Write one value into a cell. `preview` is a custom editor's live apply:
    *  it mutates data without a history entry — the whole edit records one undo
@@ -2276,6 +2299,7 @@ export function SimpleGrid<T>({
     // the panel open (committing a value only moves the inner grid).
     if ((event.key === 'Enter' || event.key === 'F2') && !editing) {
       const summaryColumn = columns[navCols[active.navIndex]];
+      if (openCompoundRowEditor(summaryColumn, active.row)) { event.preventDefault(); return; }
       const summaryGroup = summaryColumn ? summaryGroups.get(summaryColumn.id) : undefined;
       if (summaryGroup?.definition.rowEditor) {
         const leaf = summaryGroup.leafIds.find((id) => cellEditable(columns.findIndex((column) => column.id === id), active.row));
@@ -2343,6 +2367,7 @@ export function SimpleGrid<T>({
     if (!editing && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
       if (!active) return;
       const activeColumn = columns[navCols[active.navIndex]];
+      if (openCompoundRowEditor(activeColumn, active.row, event.key)) { event.preventDefault(); return; }
       const activeGroup = activeColumn ? summaryGroups.get(activeColumn.id) : undefined;
       if (activeGroup?.definition.rowEditor) {
         // Typing into a collapsed summary opens the row panel and seeds its
@@ -2966,6 +2991,7 @@ export function SimpleGrid<T>({
     scrollCellIntoView(rowIndex, navIndex);
     setActive({ row: rowIndex, navIndex });
     setFocus({ row: rowIndex, navIndex });
+    if (openCompoundRowEditor(columns[columnIndex], rowIndex)) return;
     const group = summaryGroups.get(columns[columnIndex]?.id);
     if (group?.definition.rowEditor && group.leafIds.some((id) => cellEditable(columns.findIndex((column) => column.id === id), rowIndex))) {
       const anchor = ownGridElements(wrapperRef.current, `[data-testid="sg-cell-${rowIndex}-${columns[columnIndex].id}"]`)[0];
@@ -3124,9 +3150,40 @@ export function SimpleGrid<T>({
         document.body,
       )}
       {groupRowEditor && (() => {
-        const group = allGroups.find((entry) => entry.definition.id === groupRowEditor.groupId);
         const rowIndex = sourceRows.findIndex((row) => rowKey(row) === groupRowEditor.key);
-        if (!group || rowIndex < 0 || !collapsedGroups.has(group.definition.id)) return null;
+        if (rowIndex < 0) return null;
+        if (groupRowEditor.columnId !== undefined) {
+          const column = columns.find(column => column.id === groupRowEditor.columnId);
+          const row = sourceRows[rowIndex];
+          const fields = column?.rowEditor;
+          if (!column || !fields || readOnly || column.readOnly || cellLocked(row, rowIndex, column)) return null;
+          return <SimpleGridCellTable title={column.title} anchor={groupRowEditor.anchor}
+            rows={[groupRowPreview ?? row]} columns={fields.map((field, index) => ({ ...field, tabOut: index === fields.length - 1 }))}
+            rowKey={rowKey} createRow={createRow} selectionColor={selectionColor} selectionFill={selectionFill}
+            initialEdit={groupRowEditor.seed} initialFocus={groupRowEditor.focus} commitOnTabOut
+            onChange={([next]) => {
+              if (next) { compoundDraft.current = next; setGroupRowPreview(next); }
+            }}
+            onClose={(commit) => {
+              const draft = compoundDraft.current;
+              if (commit && draft) {
+                let updated = row;
+                for (const field of fields) {
+                  const value = field.getValue?.(draft);
+                  if (value !== undefined && value !== field.getValue?.(groupRowEditor.original)) {
+                    updated = field.setValue?.(updated, value) ?? updated;
+                  }
+                }
+                if (updated !== row) emitRows(sourceRows.map((item, index) => index === rowIndex ? updated : item), true, column.id);
+              }
+              compoundDraft.current = null;
+              setGroupRowPreview(null);
+              setGroupRowEditor(null);
+              focusGrid();
+            }}/>;
+        }
+        const group = allGroups.find((entry) => entry.definition.id === groupRowEditor.groupId);
+        if (!group || !collapsedGroups.has(group.definition.id)) return null;
         const details = physicalColumns.filter((column) => group.leafIds.includes(column.id)).map((column) => ({
           ...column, grow: false, openOnActivate: false,
           editor: column.editor ? (props: SimpleGridEditorProps) => { const Editor = column.editor!; return <Editor {...props} rowIndex={rowIndex}/>; } : undefined,
@@ -3817,7 +3874,7 @@ export function SimpleGrid<T>({
 }
 
 /** An anchored multi-row grid, also used by collapsed groups for their single-row editor. */
-export function SimpleGridCellTable<T>({title, anchor, rows, columns, rowKey, createRow, onChange, onEditPreview, onColumnWidthsChange, defaultColumnWidths, onClose, readOnly, showRowHeaders = false, rowHeaderLabel, allowRowReorder, onRowReorder, selectionColor = "#1E68F5", selectionFill = "#eef4ff", footer, initialEdit, initialFocus}: SimpleGridCellTableProps<T>) {
+export function SimpleGridCellTable<T>({title, anchor, rows, columns, rowKey, createRow, onChange, onEditPreview, onColumnWidthsChange, defaultColumnWidths, onClose, readOnly, showRowHeaders = false, rowHeaderLabel, allowRowReorder, onRowReorder, selectionColor = "#1E68F5", selectionFill = "#eef4ff", footer, initialEdit, initialFocus, commitOnTabOut}: SimpleGridCellTableProps<T>) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -3850,7 +3907,7 @@ export function SimpleGridCellTable<T>({title, anchor, rows, columns, rowKey, cr
       // Blur commits the focused editor before the strip is removed.
       const focused = document.activeElement;
       if (focused instanceof HTMLElement && panel.current?.contains(focused)) focused.blur();
-      closeRef.current();
+      closeRef.current(true);
     };
     document.addEventListener('click', outside);
     return () => document.removeEventListener('click', outside);
@@ -3862,7 +3919,7 @@ export function SimpleGridCellTable<T>({title, anchor, rows, columns, rowKey, cr
     onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); } }}>
     <div className="sg-group-row-editor-scroll"><SimpleGrid rows={rows} columns={columns} rowKey={rowKey} createRow={createRow} onChange={onChange}
       onEditPreview={onEditPreview} onColumnWidthsChange={onColumnWidthsChange} defaultColumnWidths={defaultColumnWidths}
-      initialEdit={initialEdit} initialFocus={initialFocus}
+      initialEdit={initialEdit} initialFocus={initialFocus} onTabOut={commitOnTabOut ? () => closeRef.current(true) : undefined}
       showRowHeaders={showRowHeaders} rowHeaderLabel={rowHeaderLabel} allowRowReorder={allowRowReorder} onRowReorder={onRowReorder} rowHeight={30} readOnly={readOnly} selectionColor={selectionColor} selectionFill={selectionFill} ariaLabel={`${title}: поля строки`}/></div>
     {footer && <div className="sg-cell-table-footer">{footer}</div>}
   </div>, document.body);

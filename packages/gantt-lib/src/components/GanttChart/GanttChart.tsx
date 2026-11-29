@@ -2725,8 +2725,9 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     const batch = edits.length > 1 || (!editedColumnId && (
       Number(onlyEdit.starts) + Number(onlyEdit.ends) + Number(onlyEdit.progress) + Number(onlyEdit.kind) + onlyEdit.fields.length > 1
     ));
-    const customEdit = onTaskListBatchEdit && !batch && additionalColumns?.some(({ textEditor }) => textEditor
-      && textEditor.getValue(onlyEdit.original as TTask) !== textEditor.getValue(onlyEdit.task as TTask));
+    const customEdit = onTaskListBatchEdit && !batch && additionalColumns?.some(({ id, rowEditor, textEditor }) =>
+      (rowEditor && editedColumnId === id) || (textEditor
+        && textEditor.getValue(onlyEdit.original as TTask) !== textEditor.getValue(onlyEdit.task as TTask)));
     if ((batch || customEdit) && onTaskListBatchEdit) {
       if (dateEdits.some(({ task }) => isTaskParent(task.id, normalizedTasks))) {
         return reject('Пакетное изменение дат родительских задач недоступно');

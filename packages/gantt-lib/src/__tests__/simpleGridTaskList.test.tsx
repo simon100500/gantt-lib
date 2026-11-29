@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
-// SCOPE: Column sizing, date pins, insertion, direct controlled grid batches, validation, undo ownership, and shared tree visibility.
+// SCOPE: Column sizing, date pins, insertion, compound cells, direct controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
 // OUTPUTS: Atomic update or rejection and aligned tree visibility.
 // END_MODULE_CONTRACT
@@ -604,6 +604,50 @@ describe('SimpleGrid inside GanttChart', () => {
     fireEvent.click(screen.getByTestId('sg-cell-0-progress'));
     fireEvent.paste(container.querySelector('[data-sg]')!, { clipboardData: { getData: () => '25,5\n50.25' } });
     await waitFor(() => expect(onTaskListBatchEdit.mock.calls[0][0].map(({ task }: { task: Task }) => task.progress)).toEqual([25.5, 50.25]));
+  });
+
+  it('selects a compound cell on click and commits its nested fields together', async () => {
+    const onTaskListBatchEdit = vi.fn();
+    const onTasksChange = vi.fn();
+    const measured = tasks.map(task => ({ ...task, quantity: '100', unit: 'м²' }));
+    render(<GanttChart tasks={measured} showTaskList onTasksChange={onTasksChange} onTaskListBatchEdit={onTaskListBatchEdit}
+      additionalColumns={[{
+        id: 'volume', header: 'Объём', editable: true,
+        renderCell: ({ task }) => `${task.quantity} ${task.unit}`,
+        rowEditor: [
+          { id: 'quantity', title: 'Объём', width: 96, getValue: row => row.quantity, setValue: (row, quantity) => ({ ...row, quantity }) },
+          { id: 'unit', title: 'Ед. изм.', width: 96, getValue: row => row.unit, setValue: (row, unit) => ({ ...row, unit }) },
+        ],
+      }]} />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const cell = screen.getByTestId('sg-cell-0-volume');
+    fireEvent.click(cell);
+    expect(screen.queryByTestId('sg-group-row-editor')).toBeNull();
+    fireEvent.keyDown(grid, { key: '2' });
+    let panel = screen.getByTestId('sg-group-row-editor');
+    let input = within(panel).getByTestId('sg-editor-input');
+    expect(input).toHaveTextContent('2');
+    input.textContent = '230';
+    fireEvent.input(input);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    expect(onTaskListBatchEdit).not.toHaveBeenCalled();
+    fireEvent.keyDown(within(panel).getByRole('grid'), { key: 'к' });
+    input = within(panel).getByTestId('sg-editor-input');
+    input.textContent = 'кг';
+    fireEvent.input(input);
+    fireEvent.keyDown(input, { key: 'Tab' });
+    await waitFor(() => expect(onTaskListBatchEdit).toHaveBeenCalledExactlyOnceWith([
+      { previous: expect.objectContaining({ quantity: '100', unit: 'м²' }), task: expect.objectContaining({ quantity: '230', unit: 'кг' }) },
+    ]));
+    expect(screen.queryByTestId('sg-group-row-editor')).toBeNull();
+    expect(onTasksChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(grid, { key: '4' });
+    panel = screen.getByTestId('sg-group-row-editor');
+    fireEvent.keyDown(within(panel).getByTestId('sg-editor-input'), { key: 'Tab' });
+    fireEvent.keyDown(within(panel).getByRole('grid'), { key: 'Escape' });
+    expect(screen.queryByTestId('sg-group-row-editor')).toBeNull();
+    expect(onTaskListBatchEdit).toHaveBeenCalledTimes(1);
   });
   it('collapses the same children from grid and chart', () => {
     const tree = [{ ...tasks[0], id: 'p', name: 'Parent' }, { ...tasks[1], parentId: 'p' }];

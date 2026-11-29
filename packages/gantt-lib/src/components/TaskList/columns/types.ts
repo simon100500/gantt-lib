@@ -1,12 +1,12 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Define built-in and custom task-list columns.
-// SCOPE: Cell rendering, editor bindings and spreadsheet validation.
+// SCOPE: Cell rendering, single-value and compound editor bindings, and spreadsheet validation.
 // INPUTS: Host column definitions and tasks.
 // OUTPUTS: Typed grid access to permitted custom cell values.
 // END_MODULE_CONTRACT
 import type { ReactNode } from 'react';
 import type { Task } from '../../GanttChart';
-import type { SimpleGridValidation } from '../../SimpleGridVendor/types';
+import type { SimpleGridColumn, SimpleGridValidation } from '../../SimpleGridVendor/types';
 
 export type BuiltInTaskListColumnId =
   | 'selection' | 'number' | 'name' | 'startDate' | 'endDate'
@@ -40,12 +40,15 @@ export type TaskListColumn<TTask extends Task> = TaskListColumnAnchor & {
   editable?: boolean;
   renderCell: (ctx: TaskListColumnContext<TTask>) => ReactNode;
   renderEditor?: (ctx: TaskListColumnContext<TTask>) => ReactNode;
-  /** Bind an editable column to the grid's in-cell text editor when renderEditor is omitted. */
+  /** Bind the column's clipboard value, and its in-cell editor when no other editor is specified. */
   textEditor?: {
     getValue: (task: TTask) => string;
     setValue: (task: TTask, value: string) => Partial<TTask>;
     validation?: SimpleGridValidation;
     isDisabled?: (task: TTask) => boolean;
   };
+  /** Edit multiple task fields in a single-row grid anchored to this cell. Commits the fields together. */
+  rowEditor?: ReadonlyArray<Pick<SimpleGridColumn<TTask>, 'id' | 'title' | 'width' | 'validation'>
+    & Required<Pick<SimpleGridColumn<TTask>, 'getValue' | 'setValue'>>>;
   meta?: Record<string, unknown>;
 };

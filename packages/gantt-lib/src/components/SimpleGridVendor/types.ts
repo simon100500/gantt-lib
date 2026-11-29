@@ -156,6 +156,8 @@ export interface SimpleGridColumn<T> {
   commitEqualValue?: (row: T, value: string) => boolean;
   /** A plain click on the cell, independent of its editing behavior. */
   onCellClick?: (row: T) => void;
+  /** Fields of an anchored, single-row editor for a compound cell. */
+  rowEditor?: readonly SimpleGridColumn<T>[];
   /** Per-row lock (a catalog unit is owned by the catalog, not typed). */
   isDisabled?: (row: T, rowIndex: number) => boolean;
   /** Per-row loading state: the cell shows an animated placeholder instead of the value
@@ -493,7 +495,9 @@ export interface SimpleGridCellTableProps<T> {
   rowKey: SimpleGridProps<T>['rowKey'];
   createRow: SimpleGridProps<T>['createRow'];
   onChange: SimpleGridProps<T>['onChange'];
-  onClose: () => void;
+  onClose: (commit?: boolean) => void;
+  /** Complete the compound edit when Tab leaves the final field. */
+  commitOnTabOut?: boolean;
   /** Show the row-number gutter and allow its usual drag reordering. */
   showRowHeaders?: boolean;
   rowHeaderLabel?: SimpleGridProps<T>['rowHeaderLabel'];
