@@ -1,8 +1,8 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
-// SCOPE: Present visible task rows, shared geometry, hierarchy connector lines, dependency chips, date pins beside dates and editable fields; delegate mutations to GanttChart.
-// INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip and host callbacks.
-// OUTPUTS: Validated SimpleGrid row changes, dependency edits, inline insertion and expand/collapse events.
+// SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; delegate edits and stage header column visibility until explicit application.
+// INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility and host callbacks.
+// OUTPUTS: Validated row changes, dependency edits, inline insertion, expand/collapse events and a single visibility update per applied menu draft.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,6 +41,54 @@ import { DepChip } from './TaskListRow';
 import { getFixedTaskDate, getTaskDatePin, taskDateISO as toISODate } from './taskDatePin';
 import './TaskList.css';
 import './SimpleGridTaskList.css';
+
+// START_BLOCK_COLUMN_VISIBILITY_FORM
+function ColumnVisibilityForm({ columns, hiddenColumns, onApply }: {
+  columns: readonly { id: TaskListColumnId; title: React.ReactNode }[];
+  hiddenColumns: readonly TaskListColumnId[];
+  onApply: (next: TaskListColumnId[]) => void;
+}) {
+  const [changes, setChanges] = useState<Map<TaskListColumnId, boolean>>(() => new Map());
+
+  return (
+    <form className="gantt-simple-grid-column-menu-form" onSubmit={event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = new Set(hiddenColumns);
+      for (const [id, visible] of changes) {
+        if (visible) next.delete(id);
+        else next.add(id);
+      }
+      onApply([...next]);
+    }} onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}
+      onKeyDown={event => event.stopPropagation()}>
+      <div className="gantt-simple-grid-column-menu-options" role="group" aria-label="Видимость столбцов">
+        {columns.map(({ id, title }) => {
+          const visible = !hiddenColumns.includes(id);
+          return (
+            <label key={id} className="gantt-tl-context-menu-item">
+              <input type="checkbox" checked={changes.get(id) ?? visible} onChange={event => {
+                const checked = event.currentTarget.checked;
+                setChanges(current => {
+                  const next = new Map(current);
+                  if (checked === visible) next.delete(id);
+                  else next.set(id, checked);
+                  return next;
+                });
+              }} />
+              <span>{title}</span>
+            </label>
+          );
+        })}
+      </div>
+      <div className="gantt-simple-grid-column-menu-footer">
+        <button type="submit" className="gantt-tl-context-menu-item gantt-simple-grid-column-menu-apply"
+          disabled={changes.size === 0}>Применить</button>
+      </div>
+    </form>
+  );
+}
+// END_BLOCK_COLUMN_VISIBILITY_FORM
 
 const NO_FILTERS: [] = [];
 const EMPTY_COLUMNS: [] = [];
@@ -1180,32 +1228,25 @@ function SimpleGridTaskListInner<TTask extends Task>({
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 3h8L5 7z" fill="currentColor" /></svg>
         </button>
       </PopoverTrigger>
-      {columnMenuAnchor === anchor && <PopoverContent className="gantt-tl-context-menu gantt-tl-column-menu" align="end">
-        <div role="group" aria-label="Видимость столбцов" onMouseDown={event => event.stopPropagation()}
-          onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-          {[
+      {columnMenuAnchor === anchor && <PopoverContent className="gantt-tl-context-menu gantt-tl-column-menu gantt-simple-grid-column-menu" align="end">
+        <ColumnVisibilityForm
+          columns={[
             ...(enableTaskMultiSelect ? [{ id: 'selection', title: 'Выбор' }] : []),
             { id: 'number', title: '№' }, ...availableColumns,
             ...(canShowRowActions ? [{ id: 'actions', title: 'Действия' }] : []),
-          ].map(({ id, title }) => (
-            <label key={id} className="gantt-tl-context-menu-item">
-              <input type="checkbox" checked={!hiddenColumns.includes(id)} onChange={event => {
-                const checked = event.currentTarget.checked;
-                const next = checked ? hiddenColumns.filter(hidden => hidden !== id) : [...hiddenColumns, id];
-                if ((!checked && id === anchor) || (anchor === null && (id === 'number' || id === 'selection' || visibleColumns.length === 0))) {
-                  setColumnMenuAnchor(undefined);
-                }
-                if (controlledHiddenColumns === undefined) setInternalHiddenColumns(next);
-                onHiddenColumnsChange?.(next);
-              }} />
-              <span>{title}</span>
-            </label>
-          ))}
-        </div>
+          ]}
+          hiddenColumns={hiddenColumns}
+          onApply={next => {
+            setColumnMenuAnchor(undefined);
+            if (next.length === hiddenColumns.length && hiddenColumns.every(id => next.includes(id))) return;
+            if (controlledHiddenColumns === undefined) setInternalHiddenColumns(next);
+            onHiddenColumnsChange?.(next);
+          }}
+        />
       </PopoverContent>}
     </Popover>
   ), [canChangeColumnVisibility, enableTaskMultiSelect, availableColumns, canShowRowActions, hiddenColumns, controlledHiddenColumns,
-    onHiddenColumnsChange, columnMenuAnchor, visibleColumns.length]);
+    onHiddenColumnsChange, columnMenuAnchor]);
   const configuredWidths = useMemo(() => columnWidths
     ? Object.fromEntries(Object.entries(columnWidths)
       .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] > 0)

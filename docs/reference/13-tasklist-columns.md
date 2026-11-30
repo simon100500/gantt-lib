@@ -86,7 +86,7 @@ The `selection` column is only present when `enableTaskMultiSelect={true}`. It i
 
 ## Hiding Columns
 
-Hover over a TaskList column header and click the triangle to show or hide built-in and custom columns. The TaskList stores visibility locally by default. To store visibility in the host, pass `hiddenTaskListColumns` and update it in `onHiddenTaskListColumnsChange`. Passing only the hidden IDs fixes visibility from the host.
+Open the visibility menu from a TaskList column header, choose the columns to show, and click «Применить» (Apply). The TaskList stores visibility locally by default. To store visibility in the host, pass `hiddenTaskListColumns` and update it in `onHiddenTaskListColumnsChange`. Passing only the hidden IDs fixes visibility from the host.
 
 Column placement is resolved first, then hidden columns are filtered out. This means custom columns can still anchor to a column that is hidden in a particular view without changing their relative order.
 

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-alpha.10] - 2026-12-01
+
+### Fixes
+
+- Change the visibility of several task-list columns together with Apply. The table keeps its current columns while you edit the selection.
+
 ## [0.2.0-alpha.9] - 2026-11-29
 
 ### Added

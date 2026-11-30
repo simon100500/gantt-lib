@@ -1,3 +1,9 @@
+// START_MODULE_CONTRACT
+// PURPOSE: Verify task-row actions and task-list column visibility menus.
+// SCOPE: Native visibility drafts, dismissal, one-shot apply and recovery from an empty grid.
+// INPUTS: GanttChart tasks and controlled or uncontrolled visibility settings.
+// OUTPUTS: Assertions for visible cells, menu state and host callbacks.
+// END_MODULE_CONTRACT
 import React, { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -52,7 +58,7 @@ describe('Task List menus', () => {
     expect(screen.queryByRole('button', { name: 'Custom action' })).toBeNull();
   });
 
-  it('hides and restores a column without a host visibility handler', () => {
+  it('applies several column changes together, including the open menu’s own column', () => {
     const { container } = render(<GanttChart tasks={tasks} showTaskList />);
     const headers = Array.from(container.querySelectorAll('thead th'));
     expect(headers.length).toBeGreaterThan(2);
@@ -67,13 +73,21 @@ describe('Task List menus', () => {
     expect(start.getAttribute('aria-expanded')).toBe('false');
     expect(end.getAttribute('aria-expanded')).toBe('true');
 
-    const progress = screen.getByRole('checkbox', { name: '%' });
-    expect(progress).toHaveProperty('checked', true);
-    fireEvent.click(progress);
-    expect(progress).toHaveProperty('checked', false);
-    expect(container.querySelector('[data-column-id="progress"]')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Окончание' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '%' }));
+    expect(end.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('sg-colheader-endDate')).toBeTruthy();
+    expect(screen.getByTestId('sg-colheader-progress')).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
+    expect(screen.queryByTestId('sg-colheader-endDate')).toBeNull();
+    expect(screen.queryByTestId('sg-colheader-progress')).toBeNull();
+
+    fireEvent.click(start);
+    const progress = screen.getByRole('checkbox', { name: '%' });
+    expect(progress).toHaveProperty('checked', false);
     fireEvent.click(progress);
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
     expect(screen.getByTestId('sg-colheader-progress')).toBeTruthy();
     expect(screen.getByTestId('sg-cell-0-progress')).toBeTruthy();
   });
@@ -97,7 +111,17 @@ describe('Task List menus', () => {
     const owner = screen.getByRole('checkbox', { name: 'Owner' });
     expect(owner).toHaveProperty('checked', false);
     fireEvent.click(owner);
-    expect(onChange).toHaveBeenCalledWith(initialHidden.filter(id => id !== 'owner'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Имя' }));
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(owner, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Видимость столбцов' }));
+    expect(screen.getByRole('checkbox', { name: 'Owner' })).toHaveProperty('checked', false);
+    expect(screen.getByRole('checkbox', { name: 'Имя' })).toHaveProperty('checked', false);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Owner' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Имя' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(initialHidden.filter(id => id !== 'owner' && id !== 'name'));
     expect(screen.getAllByText('Team A')).toHaveLength(2);
   });
 });

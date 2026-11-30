@@ -177,7 +177,7 @@ TaskList теперь расширяется через `additionalColumns` и �
 - `hiddenTaskListColumns` для скрытия встроенных и кастомных колонок по `id`
 - `taskListColumnWidths` и `onTaskListColumnWidthsChange` для управления ширинами колонок, включая drag-resize из header
 
-Наведите курсор на заголовок и нажмите треугольник, чтобы скрыть или показать столбцы. Для хранения видимости в приложении передайте `hiddenTaskListColumns` вместе с `onHiddenTaskListColumnsChange`.
+Нажмите треугольник в заголовке, отметьте нужные столбцы и нажмите «Применить». Для хранения видимости в приложении передайте `hiddenTaskListColumns` вместе с `onHiddenTaskListColumnsChange`.
 
 Короткий пример:
 

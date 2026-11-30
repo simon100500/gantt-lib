@@ -687,8 +687,8 @@ to show the add-task footer.
 
 ### Task List column visibility
 
-Hover over a column header and click its triangle to show or hide built-in and custom
-columns. The Task List stores visibility locally by default. To manage it in the
+Open the visibility menu from a column header, choose the columns to show, and click
+«Применить» (Apply). The Task List stores visibility locally by default. To manage it in the
 application, pass `hiddenTaskListColumns` and update it in
 `onHiddenTaskListColumnsChange(nextHiddenIds)`. Passing only `hiddenTaskListColumns`
 fixes visibility from the application.
