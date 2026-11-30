@@ -2,7 +2,7 @@
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
 // SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; create empty rows before editing their name cells; stage column visibility until explicit application.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
-// OUTPUTS: Validated row changes, dependency edits, blank-row insertion, expand/collapse events, dismissible grid errors and visibility updates.
+// OUTPUTS: Validated row changes, dependency edits, blank-row insertion, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1300,10 +1300,12 @@ function SimpleGridTaskListInner<TTask extends Task>({
       '--gantt-row-content-lines': rowContentLines,
       '--gantt-grid-base-row-height': `${rowHeight}px`,
     } as React.CSSProperties}>
-    {error && <div className="gantt-simple-grid-error">
-      <div role="status" className="gantt-simple-grid-error-message">{error}</div>
-      <button type="button" className="gantt-simple-grid-error-close" aria-label="Закрыть сообщение об ошибке"
-        onClick={onDismissError}>×</button>
+    {error && <div className="gantt-simple-grid-error-layer">
+      <div className="gantt-simple-grid-error">
+        <div role="status" className="gantt-simple-grid-error-message">{error}</div>
+        <button type="button" className="gantt-simple-grid-error-close" aria-label="Закрыть сообщение об ошибке"
+          onClick={onDismissError}>×</button>
+      </div>
     </div>}
     {dependencyError && (
       <div className="gantt-tl-dep-error" style={{ top: headerHeight + 8, left: 8 }} role="alert">

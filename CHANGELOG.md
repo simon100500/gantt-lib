@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-beta.4] - 2026-12-01
+
+### Fixes
+
+- Keep the error banner's close button within view when the task list scrolls horizontally.
+
 ## [0.2.0-beta.3] - 2026-12-01
 
 ### Fixes

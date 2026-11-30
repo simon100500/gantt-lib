@@ -2,7 +2,7 @@
  * PURPOSE: Style the native chart task list and its editors.
  * SCOPE: Keep date controls aligned and display dismissible grid errors over a bounded area.
  * INPUTS: SimpleGrid state attributes and gantt-lib theme variables.
- * OUTPUTS: Aligned date controls and a scrollable error message with a visible close action.
+ * OUTPUTS: Aligned date controls and a scrollable error message whose close action stays visible during horizontal scrolling.
  * END_MODULE_CONTRACT */
 .gantt-simple-grid.gantt-tl-overlay {
   width: max-content;
@@ -690,11 +690,17 @@
   font-weight: 600;
 }
 
-.gantt-simple-grid-error {
+.gantt-simple-grid-error-layer {
   position: absolute;
-  top: var(--gantt-grid-header-height);
-  inset-inline-start: 0;
+  inset: var(--gantt-grid-header-height) 0 0;
   z-index: 41;
+  pointer-events: none;
+}
+
+.gantt-simple-grid-error {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: max-content;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -703,6 +709,7 @@
   padding: 6px 8px 6px 10px;
   background: var(--gantt-danger-background, #fff5f5);
   color: var(--gantt-danger-foreground, #9b1c1c);
+  pointer-events: auto;
 }
 
 .gantt-simple-grid-error-message {
