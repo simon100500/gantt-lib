@@ -6,6 +6,7 @@
 // OUTPUTS: Parent dates and fixed boundaries remain consistent; manual percentages survive presentation grouping.
 // INPUTS: Optional consumer action/menu renderers and task callbacks.
 // OUTPUTS: Capability-checked row operations, fixed-date field edits and optional direct grid batches delivered to their host callbacks.
+// GRID_FEEDBACK: Grid edit failures remain visible until dismissed or replaced by another attempt.
 // INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
 
@@ -2639,6 +2640,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   // START_BLOCK_SIMPLEGRID_TASK_UPDATES
   // Direct grid batches belong to the host before any local scheduling or progress cascade.
   const [simpleGridError, setSimpleGridError] = useState('');
+  const dismissSimpleGridError = useCallback(() => setSimpleGridError(''), []);
   const handleGridPasteOverflow = useCallback(() => {
     setSimpleGridError('Вставка выходит за пределы существующих задач');
   }, []);
@@ -2810,6 +2812,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             onColumnWidthsChange={onTaskListColumnWidthsChange}
             additionalColumns={additionalColumns}
             error={simpleGridError}
+            onDismissError={dismissSimpleGridError}
             onTaskSelect={handleTaskSelect}
             selectedTaskId={selectedTaskId}
             enableTaskMultiSelect={enableTaskMultiSelect}

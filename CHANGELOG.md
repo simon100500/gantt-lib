@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-beta.3] - 2026-12-01
+
+### Fixes
+
+- Let users dismiss task-list edit errors and scroll long messages within the banner.
+
 ## [0.2.0-beta.2] - 2026-12-01
 
 ### Fixes

@@ -1,8 +1,8 @@
 /* START_MODULE_CONTRACT
  * PURPOSE: Style the native chart task list and its editors.
- * SCOPE: Date cells group the pin with its date and reserve space for the calendar affordance.
+ * SCOPE: Keep date controls aligned and display dismissible grid errors over a bounded area.
  * INPUTS: SimpleGrid state attributes and gantt-lib theme variables.
- * OUTPUTS: Aligned dates and visible, independently actionable date controls.
+ * OUTPUTS: Aligned date controls and a scrollable error message with a visible close action.
  * END_MODULE_CONTRACT */
 .gantt-simple-grid.gantt-tl-overlay {
   width: max-content;
@@ -693,11 +693,48 @@
 .gantt-simple-grid-error {
   position: absolute;
   top: var(--gantt-grid-header-height);
-  right: 0;
+  inset-inline-start: 0;
   z-index: 41;
-  max-width: 100%;
-  padding: 6px 10px;
-  background: #fff5f5;
-  color: #9b1c1c;
-  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  box-sizing: border-box;
+  max-inline-size: min(100%, 40rem, calc(100dvw - 2rem));
+  padding: 6px 8px 6px 10px;
+  background: var(--gantt-danger-background, #fff5f5);
+  color: var(--gantt-danger-foreground, #9b1c1c);
+}
+
+.gantt-simple-grid-error-message {
+  min-inline-size: 0;
+  max-block-size: min(7rem, 30dvh);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.gantt-simple-grid-error-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gantt-simple-grid-error-close:hover {
+  background: var(--gantt-danger-overlay, rgba(155, 28, 28, .1));
+}
+
+.gantt-simple-grid-error-close:focus-visible {
+  outline: 2px solid var(--gantt-focus-color, #2563eb);
+  outline-offset: 1px;
 }

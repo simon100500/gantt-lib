@@ -2,7 +2,7 @@
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
 // SCOPE: Column sizing, date pins, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
-// OUTPUTS: Atomic updates, an empty text line in new row editors, retained blank rows after cancellation, and aligned table and timeline rows.
+// OUTPUTS: Atomic updates, dismissible grid errors, aligned table and timeline rows, and retained blank rows after cancellation.
 // END_MODULE_CONTRACT
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -600,6 +600,25 @@ describe('SimpleGrid inside GanttChart', () => {
     paste(container);
     expect(onScheduleIntent).not.toHaveBeenCalled(); expect(onTasksChange).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toHaveTextContent('Пакетное изменение дат');
+  });
+
+  it('lets the user dismiss a failed batch and shows a subsequent rejection', async () => {
+    const error = 'Даты задачи «Foundation» противоречат зависимости';
+    const onTasksChange = vi.fn();
+    const onTaskListBatchEdit = vi.fn().mockRejectedValue(new Error(error));
+    const { container } = render(<GanttChart tasks={tasks} showTaskList businessDays={false}
+      onTasksChange={onTasksChange} onTaskListBatchEdit={onTaskListBatchEdit} />);
+
+    paste(container);
+    expect(await screen.findByRole('status')).toHaveTextContent(error);
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть сообщение об ошибке' }));
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(onTaskListBatchEdit).toHaveBeenCalledTimes(1);
+    expect(onTasksChange).not.toHaveBeenCalled();
+
+    paste(container);
+    expect(await screen.findByRole('status')).toHaveTextContent(error);
+    expect(onTaskListBatchEdit).toHaveBeenCalledTimes(2);
   });
 
   it('sends one direct controlled batch before cascades and delegates keyboard undo', async () => {
