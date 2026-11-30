@@ -4,6 +4,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   COMPOUND_CELLS: A selected compound cell starts its native row editor on keyboard edit or double-click. The panel stages field edits and emits one row change on completion.
 //   INPUTS: Host data, column definitions and key-based cell reveal requests.
 //   OUTPUTS: Grid interactions, including one-shot focus and optional editing of a revealed cell.
+//   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS, M-GRID-EDITORS, M-GRID-CONTEXT-MENU, M-GRID-DATE-PICKER, M-GRID-COMMENTS
 //   LINKS: M-GRID-BARREL, M-GRID-TESTS, V-M-GRID-RUNTIME, V-M-GRID-COMMENTS
@@ -1593,7 +1594,8 @@ export function SimpleGrid<T>({
     if (!targets.length) return false;
     const next = rows.slice();
     for (const target of targets) next[target.row] = columns[target.columnIndex].setValue!(next[target.row], target.normalized);
-    emitRows(next);
+    const columnId = selection.min.navIndex === selection.max.navIndex ? columns[navCols[selection.min.navIndex]].id : undefined;
+    emitRows(next, false, columnId);
     return true;
   }, [bannerKeys, rowKey, columns, emitRows, merges, navCols, readOnly, rows, selection]);
 
@@ -2224,7 +2226,7 @@ export function SimpleGrid<T>({
         next[targetRow] = column.setValue(next[targetRow], normalized);
       }
     }
-    emitRows(next);
+    emitRows(next, false, blockCols === 1 ? columns[navCols[origin.navIndex]].id : undefined);
     setActive({ ...origin });
     setFocus({ row: origin.row + blockRows - 1, navIndex: Math.min(navCols.length - 1, origin.navIndex + blockCols - 1) });
     setEditError(null);
@@ -2894,7 +2896,7 @@ export function SimpleGrid<T>({
           const column = columns[write.columnIndex];
           next[write.row] = write.sourceRow && write.copyFrom ? write.copyFrom(next[write.row], write.sourceRow) : column.setValue!(next[write.row], write.normalized);
         }
-        if (writes.length) emitRows(next);
+        if (writes.length) emitRows(next, false, source.min.navIndex === source.max.navIndex ? columns[writes[0].columnIndex].id : undefined);
       } else if (horizontal !== 0) {
         const count = target.max.navIndex - target.min.navIndex + 1;
         const next = rows.slice();
@@ -2910,7 +2912,7 @@ export function SimpleGrid<T>({
           const column = columns[write.columnIndex];
           next[write.row] = column.setValue!(next[write.row], write.normalized);
         }
-        if (writes.length) emitRows(next);
+        if (writes.length) emitRows(next, false, count === 1 ? columns[writes[0].columnIndex].id : undefined);
       }
       return writes.length > 0; // nothing written (e.g. readonly cells only): the selection stays as is
     } catch {

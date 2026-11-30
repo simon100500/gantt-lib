@@ -7,6 +7,7 @@
 // INPUTS: Optional consumer action/menu renderers and task callbacks.
 // OUTPUTS: Capability-checked row operations, fixed-date field edits and optional direct grid batches delivered to their host callbacks.
 // GRID_FEEDBACK: Grid edit failures remain visible until dismissed or replaced by another attempt.
+// GRID_DURATION: A duration-column batch carries its semantic resize intent separately from the draft boundaries.
 // INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
 
@@ -492,7 +493,11 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   /** Semantic scheduling operation completed by the user. */
   onScheduleIntent?: (intent: GanttScheduleIntent) => void;
   /** Persist a grid batch atomically. Rows contain direct edits before scheduling and progress cascades. The host owns undo and redo. */
-  onTaskListBatchEdit?: (edits: ReadonlyArray<{ previous: TTask; task: TTask }>) => void | Promise<void>;
+  onTaskListBatchEdit?: (edits: ReadonlyArray<{
+    previous: TTask;
+    task: TTask;
+    durationIntent?: Extract<GanttScheduleIntent, { type: 'change_duration' }>;
+  }>) => void | Promise<void>;
   /** Optional callback for dependency validation results */
   onValidateDependencies?: (result: ValidationResult) => void;
   /** Enable automatic shifting of dependent tasks when predecessor moves (default: false) */
@@ -2704,9 +2709,18 @@ function TaskGanttChartInner<TTask extends Task = Task>(
         return reject('Пакетное изменение дат родительских задач недоступно');
       }
       setSimpleGridError('');
-      void Promise.resolve().then(() => onTaskListBatchEdit(edits.map(({ original, task }) => ({
-        previous: original as TTask, task: task as TTask,
-      })))).catch((error: unknown) => {
+      void Promise.resolve().then(() => onTaskListBatchEdit(edits.map(({ original, task }) => {
+        const row = { previous: original as TTask, task: task as TTask };
+        if (editedColumnId !== 'duration') return row;
+        const duration = task.startDate && task.endDate
+          ? task.type === 'milestone' ? 0 : getTaskDuration(task.startDate, task.endDate, businessDays, isCustomWeekend)
+          : task.durationDays;
+        if (duration === undefined) return row;
+        return { ...row, durationIntent: {
+          type: 'change_duration', taskId: task.id, duration,
+          anchor: original.endDate && !original.startDate ? 'end' : 'start', taskType: task.type ?? 'task',
+        } };
+      }))).catch((error: unknown) => {
         setSimpleGridError(error instanceof Error ? error.message : 'Не удалось сохранить пакетное изменение');
       });
       return true;

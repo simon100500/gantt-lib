@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-beta.5] - 2026-12-01
+
+### Fixes
+
+- Report duration-column fills and pastes as scheduling intents so hosts can reschedule linked tasks together.
+
 ## [0.2.0-beta.4] - 2026-12-01
 
 ### Fixes

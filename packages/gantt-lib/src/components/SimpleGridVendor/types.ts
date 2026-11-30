@@ -2,7 +2,7 @@
 //   PURPOSE: Public type surface of the library: columns, nested collapsible groups with summary columns, props, editor props, validation rules and display formats.
 //   SCOPE: Type declarations only, no runtime code; consumed by every other module and re-exported by M-GRID-BARREL.
 //   INPUTS: Controlled rows, columns, view settings and optional cell navigation requests.
-//   OUTPUTS: Typed grid props, including revealCell requests that can open an editable cell.
+//   OUTPUTS: Typed grid props, including revealCell requests and source columns for single-column writes.
 //   DEPENDS: none
 //   LINKS: M-GRID-BARREL, M-GRID-RUNTIME, M-GRID-EDITORS, V-M-GRID-TYPES
 //   ROLE: TYPES
@@ -293,6 +293,7 @@ export interface SimpleGridProps<T> {
   defaultCollapsedGroupIds?: string[];
   onCollapsedGroupIdsChange?: (ids: string[]) => void;
   rowKey: (row: T) => string;
+  /** The column ID is supplied for a cell edit or a single-column paste or fill. */
   onChange: (rows: T[], editedColumnId?: string) => void | boolean;
   /** Leave keyboard undo/redo and row history to the host. */
   externalUndoRedo?: boolean;

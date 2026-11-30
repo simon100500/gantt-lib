@@ -2,7 +2,7 @@
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
 // SCOPE: Column sizing, date pins, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
-// OUTPUTS: Atomic updates, dismissible grid errors, aligned table and timeline rows, and retained blank rows after cancellation.
+// OUTPUTS: Atomic updates with duration intents, dismissible grid errors, aligned table and timeline rows, and retained blank rows after cancellation.
 // END_MODULE_CONTRACT
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -643,6 +643,31 @@ describe('SimpleGrid inside GanttChart', () => {
     fireEvent.click(screen.getByTestId('sg-cell-0-progress'));
     fireEvent.paste(container.querySelector('[data-sg]')!, { clipboardData: { getData: () => '25,5\n50.25' } });
     await waitFor(() => expect(onTaskListBatchEdit.mock.calls[0][0].map(({ task }: { task: Task }) => task.progress)).toEqual([25.5, 50.25]));
+  });
+
+  it.each(['Ctrl+Enter', 'paste'])('reports durations when filling the duration column with %s', async (method) => {
+    const onTasksChange = vi.fn();
+    const onTaskListBatchEdit = vi.fn();
+    const { container } = render(<GanttChart tasks={tasks} showTaskList businessDays={false}
+      onTasksChange={onTasksChange} onTaskListBatchEdit={onTaskListBatchEdit} />);
+    const cell = screen.getByTestId('sg-cell-0-duration');
+    const grid = container.querySelector('[data-sg]')!;
+    fireEvent.click(cell);
+    if (method === 'Ctrl+Enter') {
+      fireEvent.keyDown(grid, { key: 'ArrowDown', shiftKey: true });
+      fireEvent.keyDown(grid, { key: '1' });
+      const editor = within(cell).getByTestId('sg-editor-input');
+      editor.textContent = '15';
+      fireEvent.input(editor);
+      fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true });
+    } else {
+      fireEvent.paste(grid, { clipboardData: { getData: () => '15\n15' } });
+    }
+    await waitFor(() => expect(onTaskListBatchEdit).toHaveBeenCalledOnce());
+    expect(onTaskListBatchEdit.mock.calls[0][0].map((row: { durationIntent?: unknown }) => row.durationIntent)).toEqual(
+      tasks.map(task => ({ type: 'change_duration', taskId: task.id, duration: 15, anchor: 'start', taskType: 'task' })),
+    );
+    expect(onTasksChange).not.toHaveBeenCalled();
   });
 
   it('selects a compound cell on click and commits its nested fields together', async () => {
