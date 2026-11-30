@@ -2,7 +2,7 @@
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
 // SCOPE: Column sizing, date pins, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
-// OUTPUTS: Atomic updates, retained blank rows after cancelling name editing, and aligned table and timeline rows.
+// OUTPUTS: Atomic updates, an empty text line in new row editors, retained blank rows after cancellation, and aligned table and timeline rows.
 // END_MODULE_CONTRACT
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -83,6 +83,9 @@ describe('SimpleGrid inside GanttChart', () => {
     const nameCell = screen.getByTestId(`sg-cell-${nextIndex}-name`);
     const name = within(nameCell).getByTestId('sg-editor-input');
     expect(name).toHaveFocus();
+    expect(name.children).toHaveLength(1);
+    expect(name.firstElementChild?.tagName).toBe('BR');
+    expect(name.textContent).toBe('');
     const row = nameCell.closest('tr')!;
     expect(row).toHaveAttribute('data-gantt-task-row-id', inserted.id);
     expect(row.previousElementSibling).toHaveAttribute('data-gantt-task-row-id', insertAfter);

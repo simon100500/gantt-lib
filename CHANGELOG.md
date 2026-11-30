@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-beta.2] - 2026-12-01
+
+### Fixes
+
+- Keep the caret on the same line in empty and filled task-name editors.
+
 ## [0.2.0-beta.1] - 2026-12-01
 
 ### Changed

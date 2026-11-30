@@ -1,6 +1,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Built-in cell editors: in-place text editor on the cell's own contenteditable span and autocomplete editor with fuzzy search and a virtualized list.
 //   SCOPE: Editor UX only (caret placement, typing, placeholder, dropdown portal); grid state and commit flow stay in M-GRID-RUNTIME.
+//   INPUTS: Cell text, placeholder, editing mode and cell text geometry.
+//   OUTPUTS: An editable text line with stable caret alignment for empty and populated cells, and plain-text changes.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS
 //   LINKS: M-GRID-RUNTIME, M-GRID-TESTS, V-M-GRID-EDITORS
 //   ROLE: RUNTIME
@@ -189,6 +191,9 @@ function InPlaceText({ value, onChange, placeholder, inputMode, selectOnly, text
     const el = inputRef.current;
     if (!el) return;
     el.textContent = value;
+    // Chromium needs a line box to vertically align the caret in an empty editor.
+    // A native break gives the caret a line while textContent stays empty.
+    if (value === '' && !selectOnly && !placeholder) el.appendChild(el.ownerDocument.createElement('br'));
     if (caretAt) placeCaretAtPoint(el, caretAt.x, caretAt.y);
     else placeCaretAtEnd(el);
     // The seed is read once at mount; afterwards the DOM text is the source of truth.
