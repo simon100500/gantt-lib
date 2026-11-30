@@ -1,8 +1,8 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
-// SCOPE: Column sizing, date pins, insertion, compound cells, direct controlled grid batches, validation, undo ownership, and shared tree visibility.
+// SCOPE: Column sizing, date pins, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
-// OUTPUTS: Atomic update or rejection and aligned tree visibility.
+// OUTPUTS: Atomic updates, retained blank rows after cancelling name editing, and aligned table and timeline rows.
 // END_MODULE_CONTRACT
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
@@ -57,30 +57,45 @@ describe('SimpleGrid inside GanttChart', () => {
   it.each([
     ['a', 'a', 'group', 'b'],
     ['group', 'b', undefined, 'tail'],
-  ])('opens the insertion after %s and shifts the next timeline row', (anchor, draftAfter, parentId, nextRowId) => {
+  ])('inserts a blank sibling after %s and edits only its name cell', (anchor, insertAfter, parentId, nextRowId) => {
     const items: Task[] = [
       { ...tasks[0], id: 'group', name: 'Group' },
       ...tasks.map(task => ({ ...task, parentId: 'group' })),
       { ...tasks[1], id: 'tail', name: 'Tail' },
     ];
     const onInsertAfter = vi.fn();
-    const { container } = render(<GanttChart tasks={items} showTaskList rowHeight={40} onInsertAfter={onInsertAfter}
-      renderTaskListActions={context => <button onClick={context.insertAfter}>Insert after {context.task.id}</button>} />);
-    const timelineRow = container.querySelector<HTMLElement>(`.gantt-tr-row[data-gantt-task-row-id="${nextRowId}"]`)!.parentElement!;
-    const initialTop = parseFloat(timelineRow.style.top);
+    const onTasksChange = vi.fn();
+    const chart = (rows: Task[]) => <GanttChart tasks={rows} showTaskList rowHeight={40} onInsertAfter={onInsertAfter}
+      onTasksChange={onTasksChange} renderTaskListActions={context => <button onClick={context.insertAfter}>Insert after {context.task.id}</button>} />;
+    const { container, rerender } = render(chart(items));
+    const timelineTop = () => parseFloat(container.querySelector<HTMLElement>(`.gantt-tr-row[data-gantt-task-row-id="${nextRowId}"]`)!.parentElement!.style.top);
+    const initialTop = timelineTop();
     fireEvent.click(screen.getByRole('button', { name: `Insert after ${anchor}` }));
-    const name = screen.getByPlaceholderText('Название');
-    const draftRow = name.closest('tr')!;
-    const draftHeight = parseFloat(name.closest<HTMLElement>('.gantt-tl-row-new')!.style.height);
-    expect(draftRow.previousElementSibling).toHaveAttribute('data-gantt-task-row-id', draftAfter);
-    expect(draftRow.nextElementSibling).toHaveAttribute('data-gantt-task-row-id', nextRowId);
-    expect(parseFloat(timelineRow.style.top)).toBe(initialTop + draftHeight);
+    expect(onInsertAfter).toHaveBeenCalledExactlyOnceWith(anchor, expect.objectContaining({ name: '', parentId }));
+    const inserted: Task = onInsertAfter.mock.calls[0][1];
+    expect(inserted.startDate).toBeUndefined();
+    expect(inserted.endDate).toBeUndefined();
+    expect(inserted.durationDays).toBeUndefined();
+    expect(timelineTop()).toBe(initialTop);
 
-    fireEvent.change(name, { target: { value: 'Inserted' } });
-    fireEvent.keyDown(name, { key: 'Enter' });
-    expect(onInsertAfter).toHaveBeenCalledExactlyOnceWith(anchor, expect.objectContaining({ name: 'Inserted', parentId }));
-    expect(screen.queryByPlaceholderText('Название')).toBeNull();
-    expect(parseFloat(timelineRow.style.top)).toBe(initialTop);
+    const nextIndex = items.findIndex(task => task.id === nextRowId);
+    rerender(chart([...items.slice(0, nextIndex), inserted, ...items.slice(nextIndex)]));
+    const nameCell = screen.getByTestId(`sg-cell-${nextIndex}-name`);
+    const name = within(nameCell).getByTestId('sg-editor-input');
+    expect(name).toHaveFocus();
+    const row = nameCell.closest('tr')!;
+    expect(row).toHaveAttribute('data-gantt-task-row-id', inserted.id);
+    expect(row.previousElementSibling).toHaveAttribute('data-gantt-task-row-id', insertAfter);
+    expect(row.nextElementSibling).toHaveAttribute('data-gantt-task-row-id', nextRowId);
+    expect(timelineTop()).toBe(initialTop + 40);
+
+    name.textContent = 'Unfinished name';
+    fireEvent.input(name);
+    fireEvent.keyDown(name, { key: 'Escape' });
+    expect(onTasksChange).not.toHaveBeenCalled();
+    expect(row).toBeInTheDocument();
+    expect(within(nameCell).queryByTestId('sg-editor-input')).toBeNull();
+    expect(timelineTop()).toBe(initialTop + 40);
   });
 
   it('adds a task by name and edits its estimate before either date is known', () => {
@@ -92,9 +107,11 @@ describe('SimpleGrid inside GanttChart', () => {
     }
     const { container } = render(<Project />);
     fireEvent.click(screen.getByRole('button', { name: /Добавить работу/ }));
-    const name = screen.getByPlaceholderText('Название');
-    fireEvent.change(name, { target: { value: 'Подготовка' } });
+    const name = within(screen.getByTestId('sg-cell-0-name')).getByTestId('sg-editor-input');
+    name.textContent = 'Подготовка';
+    fireEvent.input(name);
     fireEvent.keyDown(name, { key: 'Enter' });
+    expect(screen.getByTestId('sg-cell-0-name')).toHaveTextContent('Подготовка');
 
     const start = screen.getByTestId('sg-cell-0-startDate');
     const end = screen.getByTestId('sg-cell-0-endDate');

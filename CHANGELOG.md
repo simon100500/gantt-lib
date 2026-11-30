@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-beta.1] - 2026-12-01
+
+### Changed
+
+- Add and Insert immediately create a blank task row. The name opens in its own cell, and cancelling the edit keeps the row.
+
 ## [0.2.0-alpha.10] - 2026-12-01
 
 ### Fixes

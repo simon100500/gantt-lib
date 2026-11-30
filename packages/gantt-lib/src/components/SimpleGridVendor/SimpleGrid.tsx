@@ -2,6 +2,8 @@ import type {SimpleGridCellTableProps} from "./types";
 // START_MODULE_CONTRACT
 //   PURPOSE: Controlled Excel-like editable grid: table rendering, Excel-style range/row/column selection with autofill, header/gutter drag reorder of columns and rows, checkbox columns, merged cells (rowSpan/colSpan anchors with Excel-like navigation), keyboard-first in-place editing, Excel-compatible TSV clipboard, column resize, snapshot undo/redo (Ctrl+Z / Ctrl+Y) that survives host-side row transforms.
 //   COMPOUND_CELLS: A selected compound cell starts its native row editor on keyboard edit or double-click. The panel stages field edits and emits one row change on completion.
+//   INPUTS: Host data, column definitions and key-based cell reveal requests.
+//   OUTPUTS: Grid interactions, including one-shot focus and optional editing of a revealed cell.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS, M-GRID-EDITORS, M-GRID-CONTEXT-MENU, M-GRID-DATE-PICKER, M-GRID-COMMENTS
 //   LINKS: M-GRID-BARREL, M-GRID-TESTS, V-M-GRID-RUNTIME, V-M-GRID-COMMENTS
@@ -1472,39 +1474,6 @@ export function SimpleGrid<T>({
     window.scrollBy(0, -overlap);
   }, [columnOffsets, columns, fixedRowHeight, rowOffsets, freezeRowHeader, frozenCount, gutterWidth, navCols, readViewport, viewport.width, virtual, virtualHeight, visibleCols, showColumnHeaders, onRevealRow]);
 
-  // START_BLOCK_CELL_COMMENT_REVEAL
-  // Host navigation (a comment card, a search result) asks the grid to bring a
-  // concrete cell into view. The token repeats the reveal for the same address.
-  const revealSignature = revealCell
-    ? `${revealCell.rowKey}\u0000${revealCell.columnId}\u0000${revealCell.token ?? 0}`
-    : '';
-  useEffect(() => {
-    if (!revealCell) return;
-    const rowIndex = rows.findIndex((row) => rowKey(row) === revealCell.rowKey);
-    if (rowIndex < 0) return;
-    const navIndex = navCols.findIndex((columnIndex) => columns[columnIndex]?.id === revealCell.columnId);
-    if (navIndex < 0) return;
-    const target = { row: rowIndex, navIndex };
-    setActive(target);
-    setFocus(target);
-    setGutterSelection(null);
-    setColumnSelection(null);
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const highlight = () => {
-      scrollCellIntoView(rowIndex, navIndex);
-      const node = ownGridElements(wrapperRef.current, `[data-testid="sg-cell-${rowIndex}-${revealCell.columnId}"]`)[0];
-      if (!(node instanceof HTMLElement)) return false;
-      node.setAttribute('data-comment-reveal', '');
-      timers.push(setTimeout(() => node.removeAttribute('data-comment-reveal'), 1800));
-      return true;
-    };
-    // Virtual sheets render the row only after the scroll state settles.
-    timers.push(setTimeout(() => { if (!highlight()) timers.push(setTimeout(highlight, 60)); }, 0));
-    focusGrid();
-    return () => timers.forEach((timer) => clearTimeout(timer));
-  }, [revealSignature]);
-  // END_BLOCK_CELL_COMMENT_REVEAL
-
   useEffect(() => {
     if (!dragging) return;
     pointerMovedRef.current = false; // a drag starts at the pointer: no move yet
@@ -1698,6 +1667,44 @@ export function SimpleGrid<T>({
     if (!active) return;
     startEditingCell(active.row, active.navIndex, seed, replace);
   }, [active, startEditingCell]);
+
+  // START_BLOCK_CELL_COMMENT_REVEAL
+  // The host can reveal or edit a specific cell. The token repeats the request.
+  const revealSignature = revealCell
+    ? `${revealCell.rowKey}\u0000${revealCell.columnId}\u0000${revealCell.token ?? 0}\u0000${!!revealCell.edit}`
+    : '';
+  useEffect(() => {
+    if (!revealCell) return;
+    const rowIndex = visibleRowKeys.indexOf(revealCell.rowKey);
+    if (rowIndex < 0) return;
+    const navIndex = navCols.findIndex((columnIndex) => columns[columnIndex]?.id === revealCell.columnId);
+    if (navIndex < 0) return;
+    if (revealCell.edit) {
+      const value = columns[navCols[navIndex]].getValue?.(rows[rowIndex]) ?? '';
+      if (!startEditingCell(rowIndex, navIndex, value)) return;
+    }
+    const target = { row: rowIndex, navIndex };
+    setActive(target);
+    setFocus(target);
+    setGutterSelection(null);
+    setColumnSelection(null);
+    if (revealCell.edit) return;
+
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const highlight = () => {
+      scrollCellIntoView(rowIndex, navIndex);
+      const node = ownGridElements(wrapperRef.current, `[data-testid="sg-cell-${rowIndex}-${revealCell.columnId}"]`)[0];
+      if (!(node instanceof HTMLElement)) return false;
+      node.setAttribute('data-comment-reveal', '');
+      timers.push(setTimeout(() => node.removeAttribute('data-comment-reveal'), 1800));
+      return true;
+    };
+    // Virtual sheets render the row only after the scroll state settles.
+    timers.push(setTimeout(() => { if (!highlight()) timers.push(setTimeout(highlight, 60)); }, 0));
+    focusGrid();
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, [revealSignature]);
+  // END_BLOCK_CELL_COMMENT_REVEAL
 
   // A host can seed an editor on mount (summary typing opens the row panel and
   // puts the typed character into its first editable field).

@@ -1,8 +1,8 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
-// SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; delegate edits and stage header column visibility until explicit application.
+// SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; create empty rows before editing their name cells; stage column visibility until explicit application.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility and host callbacks.
-// OUTPUTS: Validated row changes, dependency edits, inline insertion, expand/collapse events and a single visibility update per applied menu draft.
+// OUTPUTS: Validated row changes, dependency edits, immediate blank-row insertion, expand/collapse events and a single visibility update per applied menu draft.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,7 +31,6 @@ import { GenerationSkeletonRows } from '../GenerationSkeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover';
 import { PinIcon } from '../ui/PinIcon';
 import { getVisibleReorderPlan } from '../../utils/taskListReorder';
-import { NewTaskRow } from './NewTaskRow';
 import { duplicateTaskSubtree } from './TaskList';
 import { resolveTaskListColumns } from './columns/resolveTaskListColumns';
 import type { TaskListColumn, TaskListColumnContext, TaskListColumnId, TaskListColumnWidthMap } from './columns/types';
@@ -191,8 +190,6 @@ interface Props<TTask extends Task> {
   enableAddTask?: boolean;
   addTaskLabel?: string;
   onInsertAfter?: (id: string, task: Task) => void;
-  insertDraft?: { anchor: Task; afterId: string };
-  onInsertDraftChange: (taskId: string | null) => void;
   onDelete?: (id: string) => void;
   onPromote?: (id: string) => void;
   onDemote?: (id: string, parentId: string) => void;
@@ -245,7 +242,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
   printDependencyLabels, getTaskListNamePrefixIcon, hasRightShadow, visibleRowIndices, onRevealRow,
   onPasteOverflow, getRowScrollContainer,
   bodyMinHeight, skeletonRowCount = 0, rowContentLines = 1,
-  onReorder, disableReorder, onAdd, enableAddTask, addTaskLabel = 'Добавить задачу', onInsertAfter, insertDraft, onInsertDraftChange,
+  onReorder, disableReorder, onAdd, enableAddTask, addTaskLabel = 'Добавить задачу', onInsertAfter,
   onDelete, onPromote, onDemote, onUngroup, defaultTaskDurationDays, menuCommands, renderActions, renderMenu,
   hideActions, getRowClassName, dateChangeMode, onDateChangeModeChange, showTaskDatePins = true, renderTaskDateAction,
 }: Props<TTask>) {
@@ -271,7 +268,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
     [allTasks],
   );
   const [actionMenuTaskId, setActionMenuTaskId] = useState<string | null>(null);
-  const [isAddingRoot, setIsAddingRoot] = useState(false);
+  const [newTaskId, setNewTaskId] = useState<string | null>(null);
   const [durationPreview, setDurationPreview] = useState<TTask | null>(null);
   const canReorder = !!onReorder && !disableReorder;
   const resolveRowDrop = useCallback((moved: TTask, target: TTask, placement: SimpleGridRowDropPlacement) => {
@@ -955,20 +952,23 @@ function SimpleGridTaskListInner<TTask extends Task>({
     handleSearchPick, renderSourcePicker,
   ]);
 
-  const closeNewTask = () => {
-    if (insertDraft) onInsertDraftChange(null);
-    else setIsAddingRoot(false);
-  };
-
-  const submitNewTask = (name: string) => {
-    const task = {
-      id: crypto.randomUUID(), name,
-      durationDays: defaultTaskDurationDays,
+  // START_BLOCK_CREATE_EMPTY_TASK
+  const createEmptyTask = useCallback((anchor?: Task) => {
+    const task: Task = {
+      id: crypto.randomUUID(),
+      name: '',
+      ...(defaultTaskDurationDays !== undefined && { durationDays: defaultTaskDurationDays }),
     };
-    if (insertDraft) onInsertAfter?.(insertDraft.anchor.id, { ...task, parentId: insertDraft.anchor.parentId });
+    setNewTaskId(task.id);
+    if (anchor) onInsertAfter?.(anchor.id, { ...task, parentId: anchor.parentId });
     else onAdd?.(task);
-    closeNewTask();
-  };
+  }, [defaultTaskDurationDays, onAdd, onInsertAfter]);
+
+  const newTaskInGrid = newTaskId !== null && tasks.some(task => task.id === newTaskId);
+  useEffect(() => {
+    if (newTaskId && (newTaskInGrid || byId.has(newTaskId))) setNewTaskId(null);
+  }, [newTaskId, newTaskInGrid, byId]);
+  // END_BLOCK_CREATE_EMPTY_TASK
 
   const renderRowActions = useCallback((task: TTask, rowIndex: number) => {
     const isParent = parents.has(task.id);
@@ -987,7 +987,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
       task, isParent, closeMenu,
       canPromote: !!task.parentId && !!onPromote,
       canDemote,
-      insertAfter: onInsertAfter ? () => { closeMenu(); setIsAddingRoot(false); onInsertDraftChange(task.id); } : undefined,
+      insertAfter: onInsertAfter ? () => { closeMenu(); createEmptyTask(task); } : undefined,
       promote: task.parentId && onPromote ? () => onPromote(task.id) : undefined,
       demote: canDemote ? () => {
         if (demoteTarget) {
@@ -1034,7 +1034,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
         <PopoverContent className="gantt-simple-grid-menu" align="end">{menu}</PopoverContent>
       </Popover>}
     </div>;
-  }, [actionMenuTaskId, allTasks, menuCommands, onDelete, onDemote, onInsertAfter, onInsertDraftChange, onPromote, onReorder, onUngroup, parents, renderActions, renderMenu, tasks]);
+  }, [actionMenuTaskId, allTasks, createEmptyTask, menuCommands, onDelete, onDemote, onInsertAfter, onPromote, onReorder, onUngroup, parents, renderActions, renderMenu, tasks]);
 
   const updateCustomTask = useCallback((task: TTask, patch: Partial<TTask>) => {
     const latest = byId.get(task.id);
@@ -1320,10 +1320,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
       readOnly={readOnly}
       rowHeight={rowHeight}
       rowHeights={heights}
-      renderRowDetails={insertDraft ? row => row.id === insertDraft.afterId ? (
-        <NewTaskRow key={insertDraft.anchor.id} rowHeight={rowHeight} nestingDepth={depthMap.get(insertDraft.anchor.id)}
-          onConfirm={submitNewTask} onCancel={closeNewTask} />
-      ) : null : undefined}
+      revealCell={newTaskInGrid ? { rowKey: newTaskId, columnId: 'name', edit: true } : undefined}
       visibleRowIndices={visibleRowIndices}
       onRevealRow={onRevealRow}
       showRowHeaders={showRowHeaders}
@@ -1362,8 +1359,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
       style={{ minHeight: bodyMinHeight === undefined ? undefined : `max(0px, calc(${typeof bodyMinHeight === 'number' ? `${bodyMinHeight}px` : bodyMinHeight} - ${rowHeights.reduce((sum, height) => sum + height, 0)}px))` }}>
       <GenerationSkeletonRows variant="task-list" count={skeletonRowCount} rowHeight={rowHeight} startIndex={tasks.length} startTop={0} />
     </div>}
-    {isAddingRoot ? <NewTaskRow rowHeight={rowHeight} onConfirm={submitNewTask} onCancel={closeNewTask} />
-      : !insertDraft && enableAddTask && onAdd && <button type="button" className="gantt-tl-add-btn" onClick={() => setIsAddingRoot(true)}>+ {addTaskLabel}</button>}
+    {enableAddTask && onAdd && <button type="button" className="gantt-tl-add-btn" onClick={() => createEmptyTask()}>+ {addTaskLabel}</button>}
   </div>;
 }
 

@@ -6,7 +6,7 @@
 // OUTPUTS: Parent dates and fixed boundaries remain consistent; manual percentages survive presentation grouping.
 // INPUTS: Optional consumer action/menu renderers and task callbacks.
 // OUTPUTS: Capability-checked row operations, fixed-date field edits and optional direct grid batches delivered to their host callbacks.
-// INSERTION: Keep space for the inline draft in both panes without adding it to the task data or row indices.
+// INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
 
 import { BarContrastContext, useBarContrast } from './useBarContrast';
@@ -512,11 +512,11 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   highlightExpiredTasks?: boolean;
   /** Show baseline lines below task bars when baseline dates are present (default: false) */
   showBaseline?: boolean;
-  /** Callback when a new task is added via the task list */
+  /** Create a task-list row immediately. The name is initially empty and edits use onTasksChange. */
   onAdd?: (task: TTask) => void;
   /** Callback when a task is deleted via the task list */
   onDelete?: (taskId: string) => void;
-  /** Callback when a new task is inserted after a specific task via the task list */
+  /** Insert a blank task-list row after the given task and its subtree, at the same hierarchy level. */
   onInsertAfter?: (taskId: string, newTask: TTask) => void;
   /** Callback when tasks are reordered via drag in the task list */
   onReorder?: (tasks: TTask[], movedTaskId?: string, inferredParentId?: string) => void;
@@ -922,7 +922,6 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskListHasRightShadow, setTaskListHasRightShadow] = useState(false);
   const [internalTaskDateChangeMode, setInternalTaskDateChangeMode] = useState<TaskDateChangeMode>('preserve-duration');
-  const [insertAnchorId, setInsertAnchorId] = useState<string | null>(null);
   const [scrollViewport, setScrollViewport] = useState(() => ({
     scrollTop: 0,
     viewportHeight: getInitialScrollViewportHeight(containerHeight, headerHeight + 1),
@@ -1231,27 +1230,6 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     return tasks;
   }, [normalizedTasks, collapsedParentIds, filterMode, taskFilter, criticalPathMode, criticalTaskIds]);
 
-  const insertDraft = useMemo(() => {
-    if (!insertAnchorId || !onInsertAfter || !showTaskList || isTableMatrixMode || isPlanFactMode) return undefined;
-    const anchorIndex = visibleTasks.findIndex(task => task.id === insertAnchorId);
-    if (anchorIndex < 0) return undefined;
-
-    const byId = new Map(normalizedTasks.map(task => [task.id, task]));
-    let afterIndex = anchorIndex;
-    for (let index = anchorIndex + 1; index < visibleTasks.length; index++) {
-      let parentId = visibleTasks[index].parentId;
-      while (parentId && parentId !== insertAnchorId) parentId = byId.get(parentId)?.parentId;
-      if (!parentId) break;
-      afterIndex = index;
-    }
-    return { anchor: visibleTasks[anchorIndex], afterId: visibleTasks[afterIndex].id };
-  }, [insertAnchorId, onInsertAfter, showTaskList, isTableMatrixMode, isPlanFactMode, visibleTasks, normalizedTasks]);
-  const insertAfterRowId = insertDraft?.afterId;
-
-  useEffect(() => {
-    if (insertAnchorId && !insertDraft) setInsertAnchorId(null);
-  }, [insertAnchorId, insertDraft]);
-
   // Get month start for calculations (first day of date range)
   const monthStart = useMemo(() => {
     if (dateRange.length === 0) {
@@ -1288,10 +1266,9 @@ function TaskGanttChartInner<TTask extends Task = Task>(
         : Math.max(effectiveRowHeight, activityLanesExtraHeight(activityLaneCounts.get(task.id) ?? 0));
       heights.push(height);
       top += height;
-      if (task.id === insertAfterRowId) top += effectiveRowHeight;
     }
     return { tops, heights, totalHeight: top };
-  }, [normalizedTasks, visibleTasks, effectiveRowHeight, activityLaneCounts, insertAfterRowId]);
+  }, [normalizedTasks, visibleTasks, effectiveRowHeight, activityLaneCounts]);
   const compositeParentsById = useMemo(
     () => new Map(normalizedTasks.filter(task => task.composite).map(task => [task.id, task])),
     [normalizedTasks]
@@ -1971,14 +1948,6 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   }, [tasks, onTasksChange, onDelete]);
 
   /**
-   * Handle task insertion after inline draft confirmation.
-   * The task name is already confirmed inside TaskList, so no auto-edit is needed here.
-   */
-  const handleInsertAfter = useCallback((taskId: string, newTask: Task) => {
-    onInsertAfter?.(taskId, newTask as TTask);
-  }, [onInsertAfter]);
-
-  /**
    * Handle task reordering.
    *
    * Preferred path: emit a single onReorder callback with the full normalized task array.
@@ -2096,8 +2065,8 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   );
 
   const forcedRenderedTaskIds = useMemo(() => new Set(
-    [draggedTaskOverride?.taskId, partialDragTaskId, dependencyCreationDrag?.sourceId, insertAfterRowId].filter((id): id is string => !!id),
-  ), [draggedTaskOverride?.taskId, partialDragTaskId, dependencyCreationDrag?.sourceId, insertAfterRowId]);
+    [draggedTaskOverride?.taskId, partialDragTaskId, dependencyCreationDrag?.sourceId].filter((id): id is string => !!id),
+  ), [draggedTaskOverride?.taskId, partialDragTaskId, dependencyCreationDrag?.sourceId]);
 
   // Горизонтальное окно рендера в координатах полосы графика: видимая часть плюс
   // запас. Пока ширина области неизвестна (скрытый график, SSR) — не отсекаем
@@ -2853,9 +2822,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             onAdd={onAdd as ((task: Task) => void) | undefined}
             enableAddTask={enableAddTask}
             addTaskLabel={addTaskLabel}
-            onInsertAfter={onInsertAfter ? handleInsertAfter : undefined}
-            insertDraft={insertDraft}
-            onInsertDraftChange={setInsertAnchorId}
+            onInsertAfter={onInsertAfter as ((taskId: string, task: Task) => void) | undefined}
             onDelete={onDelete ? handleDelete : undefined}
             onPromote={onPromoteTask ?? (onTasksChange ? handlePromoteTask : undefined)}
             onDemote={onDemoteTask ?? (onTasksChange ? handleDemoteTask : undefined)}

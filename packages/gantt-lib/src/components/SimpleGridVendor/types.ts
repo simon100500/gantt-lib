@@ -1,6 +1,8 @@
 // START_MODULE_CONTRACT
 //   PURPOSE: Public type surface of the library: columns, nested collapsible groups with summary columns, props, editor props, validation rules and display formats.
 //   SCOPE: Type declarations only, no runtime code; consumed by every other module and re-exported by M-GRID-BARREL.
+//   INPUTS: Controlled rows, columns, view settings and optional cell navigation requests.
+//   OUTPUTS: Typed grid props, including revealCell requests that can open an editable cell.
 //   DEPENDS: none
 //   LINKS: M-GRID-BARREL, M-GRID-RUNTIME, M-GRID-EDITORS, V-M-GRID-TYPES
 //   ROLE: TYPES
@@ -435,9 +437,9 @@ export interface SimpleGridProps<T> {
   /** Opens the host comment panel for the cell; a comment is passed when the
    *  user activates a specific note in the hover card. */
   onCellCommentOpen?: (target: SimpleGridCommentTarget<T>, comment?: SimpleGridCellComment) => void;
-  /** Scrolls to and highlights a cell, e.g. after navigating from a comment list.
+  /** Scrolls to and highlights a cell. Set `edit` to open its regular editor instead.
    *  Change `token` to repeat the reveal for the same cell. */
-  revealCell?: { rowKey: string; columnId: string; token?: number } | null;
+  revealCell?: { rowKey: string; columnId: string; token?: number; edit?: boolean } | null;
 }
 
 export interface SimpleGridColumnFilter {

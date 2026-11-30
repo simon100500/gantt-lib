@@ -657,6 +657,10 @@ Context contains `task`, `isParent`, `canPromote`,
 `canDemote`, `closeMenu`, and optional `insertAfter`, `promote`, `demote`, `duplicate`,
 `delete`, `ungroup` operations. Unsupported operations are `undefined`.
 
+`onAdd` and `onInsertAfter` receive a task with an empty name immediately. Include its
+ID in the controlled `tasks` so the chart can open the name editor. Later edits use
+`onTasksChange`. Escape closes the editor and keeps the blank row.
+
 ```tsx
 <GanttChart tasks={tasks} showTaskList onTasksChange={setChangedTasks}
   onAdd={addTask} onInsertAfter={insertTask} onDelete={deleteTask}
