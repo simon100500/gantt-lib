@@ -1,3 +1,9 @@
+// START_MODULE_CONTRACT
+// PURPOSE: Run the editable construction schedule on the website homepage.
+// SCOPE: Demo tasks, chart controls, hierarchy-aware sibling insertion and selection deletion.
+// INPUTS: Sample tasks and change callbacks from GanttChart.
+// OUTPUTS: Controlled task data with explicit chart order after structural edits.
+// END_MODULE_CONTRACT
 "use client";
 
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
@@ -9,10 +15,12 @@ import {
   type TimelineMarker,
   withoutDeps, expired, inDateRange, progressInRange, nameContains, or,
   type TaskPredicate,
+  flattenHierarchy,
   reflowTasksOnModeSwitch,
 } from "gantt-lib";
 import { isTaskParent, getAllDescendants } from "gantt-lib";
 import Modal from "@/components/Modal/Modal";
+import { removeDemoTaskSubtrees } from "@/data/removeDemoTaskSubtrees";
 import {
   MAIN_CHART_CUSTOM_DAYS,
   MAIN_CHART_WEEKEND_PREDICATE,
@@ -201,29 +209,19 @@ export default function ConstructionChart() {
     setTasks(prev => [...prev, task]);
   }, []);
 
-  const handleDelete = useCallback((taskId: string) => {
-    setTasks(prev => prev.filter(t => t.id !== taskId));
+  const handleDelete = useCallback((taskIds: readonly string[]) => {
+    setTasks(prev => removeDemoTaskSubtrees(prev, taskIds));
   }, []);
 
   const handleInsertAfter = useCallback((taskId: string, newTask: Task) => {
     setTasks(prev => {
-      const task = prev.find(t => t.id === taskId);
-      if (!task) return prev;
-      if (isTaskParent(taskId, prev)) {
-        const descendants = getAllDescendants(taskId, prev);
-        const lastIndex = descendants.length > 0
-          ? prev.findIndex(t => t.id === descendants[descendants.length - 1].id)
-          : prev.findIndex(t => t.id === taskId);
-        if (lastIndex === -1) return prev;
-        const newTasks = [...prev];
-        newTasks.splice(lastIndex + 1, 0, { ...newTask, parentId: undefined });
-        return newTasks;
-      }
-      const index = prev.findIndex(t => t.id === taskId);
-      if (index === -1) return prev;
-      const newTasks = [...prev];
-      newTasks.splice(index + 1, 0, { ...newTask, parentId: task.parentId });
-      return newTasks;
+      const orderedTasks = flattenHierarchy(prev);
+      const anchorIndex = orderedTasks.findIndex(task => task.id === taskId);
+      if (anchorIndex === -1) return prev;
+      const anchor = orderedTasks[anchorIndex];
+      const insertIndex = anchorIndex + 1 + getAllDescendants(taskId, orderedTasks).length;
+      orderedTasks.splice(insertIndex, 0, { ...newTask, parentId: anchor.parentId });
+      return orderedTasks.map((task, sortOrder) => ({ ...task, sortOrder }));
     });
   }, []);
 
@@ -455,7 +453,7 @@ export default function ConstructionChart() {
           onTasksChange={handleChange}
           onAdd={handleAdd}
           enableAddTask
-          onDelete={handleDelete}
+          onDeleteTasks={handleDelete}
           onInsertAfter={handleInsertAfter}
           onReorder={handleReorder}
           containerHeight={"80dvh"}

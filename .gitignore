@@ -14,6 +14,7 @@ coverage
 # Build outputs
 .turbo
 .next/
+.next-dev/
 out/
 build
 

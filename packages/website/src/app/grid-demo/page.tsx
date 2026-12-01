@@ -1,11 +1,14 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Exercise the SimpleGrid task list and timeline against the same controlled project.
-// SCOPE: Editing, dependency chips, hierarchy moves, selection and row actions.
+// SCOPE: Editing, dependency chips, hierarchy moves, selection and bulk row deletion.
+// INPUTS: Demo tasks with an optional owner and order.
+// OUTPUTS: A controlled chart and an owner column typed against the same task model.
 // END_MODULE_CONTRACT
 'use client';
 
 import { useState } from 'react';
 import { GanttChart, type Task, type TaskListColumn, type TaskListColumnWidthMap, type TimelineMarker } from 'gantt-lib';
+import { removeDemoTaskSubtrees } from '@/data/removeDemoTaskSubtrees';
 
 type DemoTask = Task & { owner?: string; sortOrder?: number };
 
@@ -47,7 +50,7 @@ const timelineMarkers: TimelineMarker[] = [
 ];
 
 export default function GridDemo() {
-  const [tasks, setTasks] = useState(() => withOrder(initial));
+  const [tasks, setTasks] = useState<DemoTask[]>(() => withOrder(initial));
   const [selected, setSelected] = useState(new Set<string>());
   const [showColumnSeparators, setShowColumnSeparators] = useState(false);
   const [widths, setWidths] = useState<TaskListColumnWidthMap>({
@@ -92,7 +95,7 @@ export default function GridDemo() {
           const index = current.findIndex(item => item.id === id);
           return withOrder([...current.slice(0, index + 1), task, ...current.slice(index + 1)]);
         })}
-        onDelete={id => setTasks(current => current.filter(task => task.id !== id))}
+        onDeleteTasks={ids => setTasks(current => removeDemoTaskSubtrees(current, ids))}
         renderTaskListMenu={context => ([
           ['Вставить ниже', context.insertAfter],
           ['Дублировать', context.duplicate],

@@ -7,7 +7,7 @@
   ],
   "scripts": {
     "build": "turbo build",
-    "dev": "turbo dev",
+    "dev": "turbo dev --filter=website",
     "test": "turbo test",
     "lint": "turbo lint"
   },
