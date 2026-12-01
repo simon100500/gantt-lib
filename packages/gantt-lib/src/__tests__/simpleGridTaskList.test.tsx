@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
-// SCOPE: Column sizing, date pins, range completion from a selected date and duration, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
+// SCOPE: Column sizing, date pins, range completion, blank-row insertion, row shortcuts, host clipboard handling, name clearing, controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
 // OUTPUTS: Atomic updates with duration intents, dismissible grid errors, aligned table and timeline rows, and retained blank rows after cancellation.
 // END_MODULE_CONTRACT
@@ -27,6 +27,70 @@ function positionGridRows() {
 }
 
 describe('SimpleGrid inside GanttChart', () => {
+  it('lets the host handle paste against logical rows and preserves native paste when declined', () => {
+    const onTasksChange = vi.fn();
+    const onTaskListPaste = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);
+    render(<GanttChart tasks={tasks} showTaskList onTasksChange={onTasksChange} onTaskListPaste={onTaskListPaste} />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const cell = screen.getByTestId('sg-cell-0-name');
+    fireEvent.click(cell);
+    const clipboardData = { getData: () => 'Новая работа' };
+    fireEvent.paste(grid, { clipboardData });
+    expect(onTaskListPaste).toHaveBeenCalledWith({ text: 'Новая работа', grid, anchor: cell, rowIndex: 0, columnId: 'name', rows: tasks });
+    expect(onTasksChange).not.toHaveBeenCalled();
+    fireEvent.paste(grid, { clipboardData });
+    expect(onTasksChange).toHaveBeenCalledWith([{ ...tasks[0], name: 'Новая работа' }]);
+  });
+
+  it('clears a task name with Delete and inserts a blank sibling with Alt+Enter', () => {
+    const onTasksChange = vi.fn();
+    const onInsertAfter = vi.fn();
+    render(<GanttChart tasks={tasks} showTaskList onTasksChange={onTasksChange} onInsertAfter={onInsertAfter} />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    fireEvent.click(screen.getByTestId('sg-cell-0-name'));
+    fireEvent.keyDown(grid, { key: 'Delete' });
+    expect(onTasksChange).toHaveBeenCalledWith([{ ...tasks[0], name: '' }]);
+    fireEvent.keyDown(grid, { key: 'Enter', altKey: true });
+    expect(onInsertAfter).toHaveBeenCalledWith('a', expect.objectContaining({ name: '' }));
+  });
+
+  it('moves complete branches among siblings and outdents immediately past the old parent', () => {
+    let rows: Task[] = [
+      { id: 'group', name: 'Group' },
+      { id: 'a', name: 'A', parentId: 'group' },
+      { id: 'a-child', name: 'A child', parentId: 'a' },
+      { id: 'b', name: 'B', parentId: 'group' },
+      { id: 'end', name: 'End' },
+    ];
+    const onReorder = vi.fn((next: Task[]) => { rows = next; });
+    const chart = () => <GanttChart tasks={rows} showTaskList collapsedParentIds={new Set(['a'])}
+      onTasksChange={vi.fn()} onReorder={onReorder} />;
+    const { rerender } = render(chart());
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const press = (key: string, shiftKey = false) => fireEvent.keyDown(grid, { key, altKey: true, shiftKey });
+    const order = () => rows.map(row => row.id);
+    fireEvent.click(screen.getByTestId('sg-cell-1-name'));
+    press('ArrowUp');
+    expect(onReorder).not.toHaveBeenCalled();
+    press('ArrowDown');
+    expect(order()).toEqual(['group', 'b', 'a', 'a-child', 'end']);
+    rerender(chart());
+    expect(screen.getByTestId('sg-cell-2-name')).toHaveAttribute('data-active', 'true');
+    press('ArrowRight', true);
+    expect(rows.find(row => row.id === 'a')?.parentId).toBe('b');
+    rerender(chart());
+    press('ArrowLeft', true);
+    expect(rows.find(row => row.id === 'a')?.parentId).toBe('group');
+    rerender(chart());
+    press('ArrowLeft', true);
+    expect(rows.find(row => row.id === 'a')?.parentId).toBeUndefined();
+    expect(order()).toEqual(['group', 'b', 'a', 'a-child', 'end']);
+    rerender(chart());
+    fireEvent.keyDown(grid, { key: 'F2' });
+    press('ArrowUp');
+    expect(onReorder).toHaveBeenCalledTimes(4);
+  });
+
   it('keeps native pins beside their date and respects the row policy in both the cell and calendar', () => {
     const onTasksChange = vi.fn();
     render(<GanttChart tasks={tasks} showTaskList onTasksChange={onTasksChange}

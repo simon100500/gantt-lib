@@ -2,7 +2,7 @@
 //   PURPOSE: Public type surface of the library: columns, nested collapsible groups with summary columns, props, editor props, validation rules and display formats.
 //   SCOPE: Type declarations only, no runtime code; consumed by every other module and re-exported by M-GRID-BARREL.
 //   INPUTS: Controlled rows, columns, view settings and optional cell navigation requests.
-//   OUTPUTS: Typed grid props, including revealCell requests and source columns for single-column writes.
+//   OUTPUTS: Typed grid props, including revealCell requests, source columns for single-column writes, and host actions.
 //   DEPENDS: none
 //   LINKS: M-GRID-BARREL, M-GRID-RUNTIME, M-GRID-EDITORS, V-M-GRID-TYPES
 //   ROLE: TYPES
@@ -284,6 +284,15 @@ export interface SimpleGridViewState {
 
 export type SimpleGridRowDropPlacement = 'before' | 'inside' | 'end';
 
+export interface SimpleGridPasteRequest<T> {
+  text: string;
+  columnId: string;
+  rowIndex: number;
+  rows: readonly T[];
+  anchor: HTMLElement;
+  grid: HTMLElement;
+}
+
 export interface SimpleGridProps<T> {
   rows: T[];
   columns: SimpleGridColumn<T>[];
@@ -403,6 +412,10 @@ export interface SimpleGridProps<T> {
   getRowScrollContainer?: () => HTMLElement | null;
   allowRowInsert?: boolean;
   onPasteOverflow?: () => void;
+  /** Return true to handle the paste at the active cell instead of writing to the grid. */
+  onCellPaste?: (request: SimpleGridPasteRequest<T>) => boolean;
+  /** Handle Alt-based row shortcuts while a grid cell is selected and outside editing. */
+  onRowShortcut?: (row: T, key: string, shift: boolean, repeat: boolean) => boolean;
   rowClassName?: (row: T, rowIndex: number) => string | undefined;
   rowAttributes?: (row: T, rowIndex: number) => Record<`data-${string}`, string | undefined>;
   onActiveRowChange?: (row: T) => void;

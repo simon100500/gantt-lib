@@ -2,7 +2,8 @@
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
 // SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; allow confirming an existing boundary for duration-based completion; create empty rows before editing their name cells; stage column visibility until explicit application.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
-// OUTPUTS: Validated row changes, dependency edits, blank-row insertion, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
+// OUTPUTS: Validated row changes, host paste requests, dependency edits, blank-row insertion from controls and keyboard, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
+// ROW_SHORTCUTS: Plan keyboard and menu moves against the full sibling order, retaining every descendant.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,7 +27,7 @@ import {
 } from '../../core/scheduling';
 import { SimpleGrid } from '../SimpleGridVendor/SimpleGrid';
 import { parseGridNumber } from '../SimpleGridVendor/utils';
-import type { SimpleGridColumn, SimpleGridEditorProps, SimpleGridRowDropPlacement } from '../SimpleGridVendor/types';
+import type { SimpleGridColumn, SimpleGridEditorProps, SimpleGridPasteRequest, SimpleGridRowDropPlacement } from '../SimpleGridVendor/types';
 import { GenerationSkeletonRows } from '../GenerationSkeleton';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/Popover';
 import { PinIcon } from '../ui/PinIcon';
@@ -167,6 +168,7 @@ interface Props<TTask extends Task> {
   onChange: (rows: Task[], editedColumnId?: string) => boolean;
   externalUndoRedo?: boolean;
   onPasteOverflow?: () => void;
+  onCellPaste?: (request: SimpleGridPasteRequest<TTask>) => boolean;
   nameReadOnly: boolean;
   readOnly: boolean;
   hiddenColumns?: readonly TaskListColumnId[];
@@ -241,7 +243,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
   selectedTaskIds, onSelectedTaskIdsChange, onTaskEdit, onFixedDateChange, selectedChip, onSelectedChipChange, onScrollToTask,
   businessDays, customDays, isWeekend, highlightedTaskIds, fillParentRows, disableDependencyEditing,
   printDependencyLabels, getTaskListNamePrefixIcon, hasRightShadow, visibleRowIndices, onRevealRow,
-  onPasteOverflow, getRowScrollContainer,
+  onPasteOverflow, onCellPaste, getRowScrollContainer,
   bodyMinHeight, skeletonRowCount = 0, rowContentLines = 1,
   onReorder, disableReorder, onAdd, enableAddTask, addTaskLabel = 'Добавить задачу', onInsertAfter,
   onDelete, onPromote, onDemote, onUngroup, defaultTaskDurationDays, menuCommands, renderActions, renderMenu,
@@ -971,33 +973,101 @@ function SimpleGridTaskListInner<TTask extends Task>({
   }, [newTaskId, newTaskInGrid, byId]);
   // END_BLOCK_CREATE_EMPTY_TASK
 
-  const renderRowActions = useCallback((task: TTask, rowIndex: number) => {
-    const isParent = parents.has(task.id);
-    const previous = tasks[rowIndex - 1];
-    let demoteTarget: TTask | undefined;
-    for (let index = rowIndex - 1; index >= 0; index--) {
-      if (tasks[index].parentId === task.parentId) {
-        demoteTarget = tasks[index];
-        break;
+  // START_BLOCK_TASK_BRANCH_SHORTCUTS
+  const adjacentSiblings = useMemo(() => {
+    const result = new Map<string, { before?: TTask; after?: TTask }>();
+    const tail = new Map<string | undefined, TTask>();
+    for (const task of allTasks) {
+      const before = tail.get(task.parentId || undefined);
+      if (before) result.get(before.id)!.after = task;
+      result.set(task.id, { before });
+      tail.set(task.parentId || undefined, task);
+    }
+    return result;
+  }, [allTasks]);
+
+  const moveBranch = useCallback((task: TTask, target: TTask, after: boolean, parentId?: string) => {
+    if (!onReorder) return;
+    const branchIds = new Set([task.id]);
+    const branch = [];
+    const remaining = [];
+    for (const row of allTasks) {
+      if (branchIds.has(row.id) || (row.parentId && branchIds.has(row.parentId))) {
+        branchIds.add(row.id);
+        branch.push(row);
+      } else {
+        remaining.push(row);
       }
     }
-    const canCreateSection = rowIndex === 0 && !task.parentId && !!onReorder;
-    const canDemote = !!onDemote && (canCreateSection || !!demoteTarget && previous?.id !== task.parentId);
+    const targetIndex = remaining.findIndex(row => row.id === target.id);
+    if (targetIndex < 0 || !branch.length) return;
+    let insertIndex = targetIndex;
+    if (after) {
+      const targetIds = new Set([target.id]);
+      insertIndex += 1;
+      while (insertIndex < remaining.length) {
+        const row = remaining[insertIndex];
+        if (!row.parentId || !targetIds.has(row.parentId)) break;
+        targetIds.add(row.id);
+        insertIndex += 1;
+      }
+    }
+    remaining.splice(insertIndex, 0, ...branch);
+    onReorder(remaining, task.id, parentId);
+  }, [allTasks, onReorder]);
+
+  const rowMoves = useCallback((task: TTask) => {
+    if (!canReorder || task.locked || hideActions) return {};
+    const { before, after } = adjacentSiblings.get(task.id) ?? {};
+    const parent = task.parentId ? byId.get(task.parentId) : undefined;
+    const grandparent = parent?.parentId ? byId.get(parent.parentId) : undefined;
+    return {
+      moveUp: before ? () => moveBranch(task, before, false, task.parentId) : undefined,
+      moveDown: after ? () => moveBranch(task, after, true, task.parentId) : undefined,
+      demote: before && !before.locked && before.type !== 'milestone'
+        ? () => moveBranch(task, before, true, before.id) : undefined,
+      promote: parent && !grandparent?.locked
+        ? () => moveBranch(task, parent, true, parent.parentId) : undefined,
+    };
+  }, [adjacentSiblings, byId, canReorder, hideActions, moveBranch]);
+
+  const handleRowShortcut = useCallback((task: TTask, key: string, shift: boolean, repeat: boolean) => {
+    if (key === 'Enter' && !shift && onInsertAfter) {
+      if (!repeat && !task.locked && !hideActions) createEmptyTask(task);
+      return true;
+    }
+    const moves = rowMoves(task);
+    if (!shift && key === 'ArrowUp') { if (!repeat) moves.moveUp?.(); return true; }
+    if (!shift && key === 'ArrowDown') { if (!repeat) moves.moveDown?.(); return true; }
+    if (shift && key === 'ArrowLeft') { if (!repeat) moves.promote?.(); return true; }
+    if (shift && key === 'ArrowRight') { if (!repeat) moves.demote?.(); return true; }
+    return false;
+  }, [createEmptyTask, hideActions, onInsertAfter, rowMoves]);
+  // END_BLOCK_TASK_BRANCH_SHORTCUTS
+
+  const renderRowActions = useCallback((task: TTask, rowIndex: number) => {
+    const isParent = parents.has(task.id);
+    const moves = rowMoves(task);
+    const previousSibling = adjacentSiblings.get(task.id)?.before;
+    const canCreateSection = rowIndex === 0 && !task.parentId && !previousSibling && !!onReorder && !!onDemote && canReorder;
+    const fallbackDemote = !onReorder && onDemote && previousSibling && !previousSibling.locked && previousSibling.type !== 'milestone'
+      ? () => onDemote(task.id, previousSibling.id) : undefined;
+    const promote = moves.promote ?? (!onReorder && task.parentId && onPromote ? () => onPromote(task.id) : undefined);
+    const demote = moves.demote ?? fallbackDemote ?? (canCreateSection ? () => {
+      const section = { id: crypto.randomUUID(), name: 'Новый раздел', startDate: task.startDate, endDate: task.endDate };
+      onReorder?.([section, ...allTasks], task.id, section.id);
+    } : undefined);
     const closeMenu = () => setActionMenuTaskId(null);
     const context: TaskListActionContext<TTask> = {
       task, isParent, closeMenu,
-      canPromote: !!task.parentId && !!onPromote,
-      canDemote,
+      canPromote: Boolean(promote),
+      canDemote: Boolean(demote),
       insertAfter: onInsertAfter ? () => { closeMenu(); createEmptyTask(task); } : undefined,
-      promote: task.parentId && onPromote ? () => onPromote(task.id) : undefined,
-      demote: canDemote ? () => {
-        if (demoteTarget) {
-          onDemote(task.id, demoteTarget.id);
-          return;
-        }
-        const section = { id: crypto.randomUUID(), name: 'Новый раздел', startDate: task.startDate, endDate: task.endDate };
-        onReorder?.([section, ...allTasks], task.id, section.id);
-      } : undefined,
+      moveUp: moves.moveUp,
+      moveDown: moves.moveDown,
+      promote,
+      demote,
+      canDemoteToPreviousSibling: Boolean(moves.demote),
       duplicate: onReorder ? () => onReorder(duplicateTaskSubtree(task.id, allTasks)) : undefined,
       delete: onDelete ? () => onDelete(task.id) : undefined,
       ungroup: isParent && onUngroup ? () => onUngroup(task.id) : undefined,
@@ -1035,7 +1105,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
         <PopoverContent className="gantt-simple-grid-menu" align="end">{menu}</PopoverContent>
       </Popover>}
     </div>;
-  }, [actionMenuTaskId, allTasks, createEmptyTask, menuCommands, onDelete, onDemote, onInsertAfter, onPromote, onReorder, onUngroup, parents, renderActions, renderMenu, tasks]);
+  }, [actionMenuTaskId, adjacentSiblings, allTasks, canReorder, createEmptyTask, menuCommands, onDelete, onDemote, onInsertAfter, onPromote, onReorder, onUngroup, parents, renderActions, renderMenu, rowMoves]);
 
   const updateCustomTask = useCallback((task: TTask, patch: Partial<TTask>) => {
     const latest = byId.get(task.id);
@@ -1121,7 +1191,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
         }),
         isDisabled: task => !!task.locked,
         getValue: task => task.name,
-        setValue: (task, value) => ({ ...task, name: value.trim() || task.name }),
+        setValue: (task, value) => ({ ...task, name: value.trim() }),
         onCellClick: onScrollToTask ? task => onScrollToTask(task.id) : undefined,
         renderValue: (task, rowIndex) => renderNameCell(task, showRowActions ? renderRowActions(task, rowIndex) : null),
       },
@@ -1325,6 +1395,8 @@ function SimpleGridTaskListInner<TTask extends Task>({
       createRow={() => { throw new Error('Добавление задач выполняется через GanttChart'); }}
       allowRowInsert={false}
       onPasteOverflow={onPasteOverflow}
+      onCellPaste={onCellPaste}
+      onRowShortcut={onInsertAfter || onReorder ? handleRowShortcut : undefined}
       contextMenu
       readOnly={readOnly}
       rowHeight={rowHeight}

@@ -5,6 +5,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   INPUTS: Host data, column definitions and key-based cell reveal requests.
 //   OUTPUTS: Grid interactions, including one-shot focus and optional editing of a revealed cell.
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
+//   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS, M-GRID-EDITORS, M-GRID-CONTEXT-MENU, M-GRID-DATE-PICKER, M-GRID-COMMENTS
 //   LINKS: M-GRID-BARREL, M-GRID-TESTS, V-M-GRID-RUNTIME, V-M-GRID-COMMENTS
@@ -447,6 +448,8 @@ export function SimpleGrid<T>({
   getRowScrollContainer,
   allowRowInsert = true,
   onPasteOverflow,
+  onCellPaste,
+  onRowShortcut,
   rowClassName,
   rowAttributes,
   onActiveRowChange,
@@ -1805,7 +1808,7 @@ export function SimpleGrid<T>({
     const changed = previous.keys.length !== visibleRowKeys.length || previous.keys.some((key, index) => key !== visibleRowKeys[index]);
     const settingsChanged = previous.filters !== filters || previous.sort !== appliedSort;
     // Local reorders remap their own selection; external inserts/deletes must follow row keys too.
-    if (!projected && !settingsChanged && previous.keys.length === visibleRowKeys.length) return;
+    if (!projected && !onRowShortcut && !settingsChanged && previous.keys.length === visibleRowKeys.length) return;
     if (!changed && !settingsChanged) return;
     if (settingsChanged) previous.finish();
     const remap = (cell: CellIndex | null) => {
@@ -1822,7 +1825,7 @@ export function SimpleGrid<T>({
     reorderRef.current = null;
     setReorder(null);
     if (changed) { setEditing(false); editSnapshotRef.current = null; }
-  }, [visibleRowKeys, filters, appliedSort, projected, editing, commitEdit, cancelEdit, navCols.length]);
+  }, [visibleRowKeys, filters, appliedSort, projected, editing, commitEdit, cancelEdit, navCols.length, onRowShortcut]);
 
   // START_BLOCK_SHARED_SELECTION
   useEffect(() => {
@@ -2169,10 +2172,16 @@ export function SimpleGrid<T>({
     const text = event.clipboardData.getData('text/plain');
     if (!text) return;
     event.preventDefault();
-    const matrix = parseClipboardMatrix(text);
     const origin = selection ? selection.min : active;
     const spanRows = selection ? selection.max.row - selection.min.row + 1 : 1;
     const spanCols = selection ? selection.max.navIndex - selection.min.navIndex + 1 : 1;
+    const grid = wrapperRef.current;
+    if (onCellPaste && grid && spanRows === 1 && spanCols === 1) {
+      const columnId = columns[navCols[origin.navIndex]]?.id;
+      const anchor = ownGridElements<HTMLElement>(grid, 'td[data-active="true"]')[0];
+      if (columnId && anchor && onCellPaste({ text, columnId, rowIndex: origin.row, rows, anchor, grid })) return;
+    }
+    const matrix = parseClipboardMatrix(text);
     const clipRows = matrix.length;
     const clipCols = matrix[0]?.length ?? 0;
     // A larger target selection is tiled with the clipboard block (Excel habit);
@@ -2230,10 +2239,19 @@ export function SimpleGrid<T>({
     setActive({ ...origin });
     setFocus({ row: origin.row + blockRows - 1, navIndex: Math.min(navCols.length - 1, origin.navIndex + blockCols - 1) });
     setEditError(null);
-  }, [active, allowRowInsert, bannerKeys, rowKey, columns, createRow, emitRows, editing, merges, navCols, onPasteOverflow, readOnly, rows, selection, summaryGroups]);
+  }, [active, allowRowInsert, bannerKeys, rowKey, columns, createRow, emitRows, editing, merges, navCols, onCellPaste, onPasteOverflow, readOnly, rows, selection, summaryGroups]);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
+    if (active && !editing && !readOnly && onRowShortcut
+      && event.altKey && !event.ctrlKey && !event.metaKey
+      && event.target === wrapperRef.current) {
+      const row = rows[active.row];
+      if (row && !bannerKeys.has(rowKey(row)) && onRowShortcut(row, event.key, event.shiftKey, event.repeat)) {
+        event.preventDefault();
+        return;
+      }
+    }
     if (active && ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu')) {
       if (contextMenu && editing) return;
       event.preventDefault();

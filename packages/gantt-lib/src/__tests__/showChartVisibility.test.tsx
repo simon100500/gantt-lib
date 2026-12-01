@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify chart visibility and task-list interaction across chart layouts.
-// SCOPE: Chart surface, task selection, scroll requests, labels, and hydration.
+// SCOPE: Chart surface, native grid header height, task selection, scroll requests, labels, and hydration.
 // INPUTS: GanttChart visibility props and task fixtures.
 // OUTPUTS: Assertions on rendered UI and scroll requests when a task name is selected.
 // END_MODULE_CONTRACT
@@ -41,10 +41,11 @@ describe('GanttChart showChart', () => {
       />
     );
 
-    const taskListHeader = container.querySelector('.gantt-tl-header') as HTMLElement;
+    const taskList = container.querySelector('.gantt-simple-grid') as HTMLElement;
     const stickyHeader = container.querySelector('.gantt-stickyHeader') as HTMLElement;
 
-    expect(taskListHeader.style.height).toBe('41px');
+    expect(taskList.querySelector('[data-sg] thead')).not.toBeNull();
+    expect(taskList.style.getPropertyValue('--gantt-grid-header-height')).toBe('41px');
     expect(stickyHeader.style.height).toBe('41px');
   });
 

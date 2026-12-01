@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.0] - 2026-12-01
+
+### Features
+
+- Hosts can handle a paste at the selected task cell with the clipboard text, anchor and complete visible task order.
+- Use Alt+Enter to insert a sibling, Alt+Up or Alt+Down to move a branch, and Alt+Shift+Left or Alt+Shift+Right to change its level.
+
+### Fixes
+
+- Delete clears the task name without removing the row.
+- Selecting a task name with the timeline hidden keeps the task list in place.
+
 ## [0.2.4] - 2026-12-01
 
 ### Fixes

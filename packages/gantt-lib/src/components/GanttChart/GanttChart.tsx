@@ -8,6 +8,7 @@
 // OUTPUTS: Capability-checked row operations, fixed-date field edits and optional direct grid batches delivered to their host callbacks.
 // GRID_FEEDBACK: Grid edit failures remain visible until dismissed or replaced by another attempt.
 // GRID_DURATION: A duration-column batch carries its semantic resize intent separately from the draft boundaries.
+// GRID_ROW_ACTIONS: Forward selected-cell paste requests and share keyboard branch moves with task-list menu commands.
 // PLANNING_RANGE: Choosing a date for an open task with a duration completes its range using the project calendar.
 // INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
@@ -63,6 +64,7 @@ import type {
 } from '../../types';
 import { TaskPredicate } from '../../filters';
 import type { TaskListColumn, TaskListColumnId, TaskListColumnWidthMap } from '../TaskList/columns/types';
+import type { SimpleGridPasteRequest } from '../SimpleGridVendor/types';
 import TimeScaleHeader from '../TimeScaleHeader';
 import TaskRow from '../TaskRow';
 import TodayIndicator from '../TodayIndicator';
@@ -474,8 +476,11 @@ export interface TaskListActionContext<TTask extends Task = Task> {
   canPromote: boolean;
   canDemote: boolean;
   insertAfter?: () => void;
+  moveUp?: () => void;
+  moveDown?: () => void;
   promote?: () => void;
   demote?: () => void;
+  canDemoteToPreviousSibling?: boolean;
   duplicate?: () => void;
   delete?: () => void;
   ungroup?: () => void;
@@ -524,6 +529,8 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
     task: TTask;
     durationIntent?: Extract<GanttScheduleIntent, { type: 'change_duration' }>;
   }>) => void | Promise<void>;
+  /** Handle a paste at one selected task-list cell before native range editing. Return false for the native paste. */
+  onTaskListPaste?: (request: SimpleGridPasteRequest<TTask>) => boolean;
   /** Optional callback for dependency validation results */
   onValidateDependencies?: (result: ValidationResult) => void;
   /** Enable automatic shifting of dependent tasks when predecessor moves (default: false) */
@@ -833,6 +840,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     onTasksChange,
     onScheduleIntent,
     onTaskListBatchEdit,
+    onTaskListPaste,
     onValidateDependencies,
     enableAutoSchedule,
     disableConstraints,
@@ -2852,6 +2860,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             onChange={handleSimpleGridChange}
             externalUndoRedo={!!onTaskListBatchEdit}
             onPasteOverflow={handleGridPasteOverflow}
+            onCellPaste={onTaskListPaste}
             nameReadOnly={disableTaskNameEditing || !onTasksChange}
             readOnly={!onTasksChange && !onScheduleIntent}
             hiddenColumns={hiddenTaskListColumns}
