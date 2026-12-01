@@ -6,7 +6,7 @@
 // END_MODULE_CONTRACT
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GanttChart, type Task } from '../components/GanttChart';
 const tasks: Task[] = [
@@ -52,6 +52,63 @@ describe('SimpleGrid inside GanttChart', () => {
     expect(onTasksChange).toHaveBeenCalledWith([{ ...tasks[0], name: '' }]);
     fireEvent.keyDown(grid, { key: 'Enter', altKey: true });
     expect(onInsertAfter).toHaveBeenCalledWith('a', expect.objectContaining({ name: '' }));
+  });
+
+  it('saves the name and inserts five siblings in order even when the host has not rendered them yet', () => {
+    let rows = tasks.map(task => ({ ...task }));
+    const onTasksChange = vi.fn((updates: Task[]) => {
+      rows = rows.map(row => updates.find(task => task.id === row.id) ?? row);
+    });
+    const onInsertAfter = vi.fn<(id: string, task: Task) => void>();
+    const chart = () => <GanttChart tasks={rows} showTaskList onTasksChange={onTasksChange} onInsertAfter={onInsertAfter} />;
+    const { rerender } = render(chart());
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    fireEvent.click(screen.getByTestId('sg-cell-0-name'));
+    fireEvent.keyDown(grid, { key: 'F2' });
+    const editor = screen.getByTestId('sg-editor-input');
+    editor.textContent = 'Монтаж';
+    fireEvent.input(editor);
+    const altEnter = { key: 'Enter', altKey: true };
+    fireEvent.keyDown(editor, altEnter);
+    fireEvent.keyDown(grid, { ...altEnter, repeat: true });
+    for (let press = 1; press < 5; press += 1) fireEvent.keyDown(grid, altEnter);
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([{ ...tasks[0], name: 'Монтаж' }]);
+    expect(onInsertAfter).toHaveBeenCalledTimes(1);
+
+    let anchor = 'a';
+    for (let index = 0; index < 5; index += 1) {
+      const [after, newRow] = onInsertAfter.mock.calls[index];
+      expect(after).toBe(anchor);
+      rows = [...rows.slice(0, index + 1), newRow, ...rows.slice(index + 1)];
+      anchor = newRow.id;
+      rerender(chart());
+    }
+    expect(onInsertAfter).toHaveBeenCalledTimes(5);
+    expect(rows.map(row => row.name)).toEqual(['Монтаж', '', '', '', '', '', 'B']);
+    const lastEditor = within(screen.getByTestId('sg-cell-5-name')).getByTestId('sg-editor-input');
+    expect(lastEditor).toHaveFocus();
+    fireEvent.keyDown(lastEditor, altEnter);
+    expect(onInsertAfter).toHaveBeenLastCalledWith(anchor, expect.objectContaining({ name: '' }));
+  });
+
+  it('discards queued insertions if an optimistic row is rejected', async () => {
+    let rejectInsertion!: (result: false) => void;
+    const receipt = new Promise<false>(resolve => { rejectInsertion = resolve; });
+    const onInsertAfter = vi.fn<(id: string, task: Task) => Promise<false>>().mockReturnValue(receipt);
+    const chart = (rows: Task[]) => <GanttChart tasks={rows} showTaskList onTasksChange={() => {}} onInsertAfter={onInsertAfter} />;
+    const { rerender } = render(chart(tasks));
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const altEnter = { key: 'Enter', altKey: true };
+    fireEvent.click(screen.getByTestId('sg-cell-0-name'));
+    fireEvent.keyDown(grid, altEnter);
+    rerender(chart([tasks[0], onInsertAfter.mock.calls[0][1], tasks[1]]));
+    const editor = screen.getByTestId('sg-editor-input');
+    expect(editor).toHaveFocus();
+    fireEvent.keyDown(editor, altEnter);
+    expect(onInsertAfter).toHaveBeenCalledTimes(1);
+    await act(async () => { rejectInsertion(false); });
+    rerender(chart(tasks));
+    expect(onInsertAfter).toHaveBeenCalledTimes(1);
   });
 
   it('moves complete branches among siblings and outdents immediately past the old parent', () => {

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.1] - 2026-12-01
+
+### Fixes
+
+- Alt+Enter commits the task name and opens the new sibling's name editor. Repeated presses insert rows in order.
+
 ## [0.200.0] - 2026-12-01
 
 ### Features

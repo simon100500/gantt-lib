@@ -556,6 +556,7 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   /** Callback when a task is deleted via the task list */
   onDelete?: (taskId: string) => void;
   /** Insert a blank task-list row after the given task and its subtree, at the same hierarchy level. */
+  /** Insert a sibling. A handler may return or resolve false to reject queued insertions after it. */
   onInsertAfter?: (taskId: string, newTask: TTask) => void;
   /** Callback when tasks are reordered via drag in the task list */
   onReorder?: (tasks: TTask[], movedTaskId?: string, inferredParentId?: string) => void;

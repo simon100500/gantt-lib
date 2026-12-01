@@ -6,6 +6,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   OUTPUTS: Grid interactions, including one-shot focus and optional editing of a revealed cell.
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
+//   INSERT_BELOW: Alt+Enter commits the configured editor before passing its row to the host for insertion.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS, M-GRID-EDITORS, M-GRID-CONTEXT-MENU, M-GRID-DATE-PICKER, M-GRID-COMMENTS
 //   LINKS: M-GRID-BARREL, M-GRID-TESTS, V-M-GRID-RUNTIME, V-M-GRID-COMMENTS
@@ -450,6 +451,7 @@ export function SimpleGrid<T>({
   onPasteOverflow,
   onCellPaste,
   onRowShortcut,
+  insertBelow,
   rowClassName,
   rowAttributes,
   onActiveRowChange,
@@ -2411,6 +2413,27 @@ export function SimpleGrid<T>({
     }
   };
 
+  const handleInsertBelowKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!insertBelow || !active || readOnly || event.nativeEvent.isComposing
+      || event.key !== 'Enter' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('[data-sg]') !== wrapperRef.current) return;
+    if (editing) {
+      if (columns[navCols[active.navIndex]]?.id !== insertBelow.editorColumnId
+        || !target.closest('[data-sg-editor]')) return;
+    } else if (target !== wrapperRef.current) return;
+    const row = rows[active.row];
+    if (!row || bannerKeys.has(rowKey(row))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    if (editing) {
+      if (!commitEdit()) return;
+      focusGrid();
+    }
+    insertBelow.onInsert(row);
+  };
+
   const handleCellMouseDown = (event: ReactMouseEvent<HTMLTableCellElement>, rowIndex: number, navIndex: number) => {
     if ((event.target as HTMLElement).closest('[data-sg-checkbox]')) return; // the checkbox owns the whole click
     if ((event.target as HTMLElement).closest('[data-sg-editor]') || ((event.target as HTMLElement).closest('[data-sg-portal]') && !wrapperRef.current?.contains(event.target as Node))) return;
@@ -3163,6 +3186,7 @@ export function SimpleGrid<T>({
       onClickCapture={event=>captureCollapseScroll(event.target)}
       onCut={handleCut}
       onKeyDown={handleKeyDown}
+      onKeyDownCapture={handleInsertBelowKey}
       onPaste={handlePaste}
       onScroll={handleViewportScroll}
       ref={wrapperRef}

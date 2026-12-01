@@ -4,6 +4,7 @@
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
 // OUTPUTS: Validated row changes, host paste requests, dependency edits, blank-row insertion from controls and keyboard, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
 // ROW_SHORTCUTS: Plan keyboard and menu moves against the full sibling order, retaining every descendant.
+// INSERT_BELOW: Queue discrete Alt+Enter presses until the inserted sibling is visible and the host accepts it.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -272,6 +273,8 @@ function SimpleGridTaskListInner<TTask extends Task>({
   );
   const [actionMenuTaskId, setActionMenuTaskId] = useState<string | null>(null);
   const [newTaskId, setNewTaskId] = useState<string | null>(null);
+  const pendingInsertion = useRef<{ anchorId: string; taskId: string; remaining: number } | null>(null);
+  const [awaitingReceiptId, setAwaitingReceiptId] = useState<string | null>(null);
   const [durationPreview, setDurationPreview] = useState<TTask | null>(null);
   const canReorder = !!onReorder && !disableReorder;
   const resolveRowDrop = useCallback((moved: TTask, target: TTask, placement: SimpleGridRowDropPlacement) => {
@@ -956,21 +959,64 @@ function SimpleGridTaskListInner<TTask extends Task>({
   ]);
 
   // START_BLOCK_CREATE_EMPTY_TASK
-  const createEmptyTask = useCallback((anchor?: Task) => {
+  const createEmptyTask = useCallback((anchor?: Task, remaining?: number) => {
     const task: Task = {
       id: crypto.randomUUID(),
       name: '',
       ...(defaultTaskDurationDays !== undefined && { durationDays: defaultTaskDurationDays }),
     };
+    pendingInsertion.current = anchor && remaining !== undefined
+      ? { anchorId: anchor.id, taskId: task.id, remaining }
+      : null;
     setNewTaskId(task.id);
-    if (anchor) onInsertAfter?.(anchor.id, { ...task, parentId: anchor.parentId });
-    else onAdd?.(task);
+    if (!anchor) {
+      onAdd?.(task);
+      return;
+    }
+    const result: unknown = onInsertAfter?.(anchor.id, { ...task, parentId: anchor.parentId });
+    const cancelInsertion = () => {
+      if (pendingInsertion.current?.taskId === task.id) pendingInsertion.current = null;
+      setAwaitingReceiptId(current => current === task.id ? null : current);
+      setNewTaskId(current => current === task.id ? null : current);
+    };
+    if (result === false) {
+      cancelInsertion();
+    } else if (result && typeof result === 'object' && 'then' in result && typeof result.then === 'function') {
+      if (pendingInsertion.current?.taskId === task.id) setAwaitingReceiptId(task.id);
+      void Promise.resolve(result).then(accepted => {
+        if (accepted === false) cancelInsertion();
+        else setAwaitingReceiptId(current => current === task.id ? null : current);
+      }, cancelInsertion);
+    }
   }, [defaultTaskDurationDays, onAdd, onInsertAfter]);
 
   const newTaskInGrid = newTaskId !== null && tasks.some(task => task.id === newTaskId);
   useEffect(() => {
-    if (newTaskId && (newTaskInGrid || byId.has(newTaskId))) setNewTaskId(null);
-  }, [newTaskId, newTaskInGrid, byId]);
+    if (!newTaskId) return;
+    const inserted = byId.get(newTaskId);
+    if (!inserted) return;
+    if (awaitingReceiptId === newTaskId) return;
+    const pending = pendingInsertion.current;
+    pendingInsertion.current = null;
+    if (newTaskInGrid && pending?.taskId === newTaskId && pending.remaining > 0) {
+      createEmptyTask(inserted, pending.remaining - 1);
+    } else {
+      setNewTaskId(null);
+    }
+  }, [newTaskId, newTaskInGrid, byId, createEmptyTask, awaitingReceiptId]);
+
+  const insertBelow = useMemo(() => onInsertAfter && !hideActions ? {
+    editorColumnId: 'name',
+    onInsert: (task: TTask) => {
+      if (task.locked) return;
+      const pending = pendingInsertion.current;
+      if (pending && (pending.anchorId === task.id || pending.taskId === task.id)) {
+        pending.remaining += 1;
+      } else {
+        createEmptyTask(task, 0);
+      }
+    },
+  } : undefined, [createEmptyTask, hideActions, onInsertAfter]);
   // END_BLOCK_CREATE_EMPTY_TASK
 
   // START_BLOCK_TASK_BRANCH_SHORTCUTS
@@ -1032,17 +1078,13 @@ function SimpleGridTaskListInner<TTask extends Task>({
   }, [adjacentSiblings, byId, canReorder, hideActions, moveBranch]);
 
   const handleRowShortcut = useCallback((task: TTask, key: string, shift: boolean, repeat: boolean) => {
-    if (key === 'Enter' && !shift && onInsertAfter) {
-      if (!repeat && !task.locked && !hideActions) createEmptyTask(task);
-      return true;
-    }
     const moves = rowMoves(task);
     if (!shift && key === 'ArrowUp') { if (!repeat) moves.moveUp?.(); return true; }
     if (!shift && key === 'ArrowDown') { if (!repeat) moves.moveDown?.(); return true; }
     if (shift && key === 'ArrowLeft') { if (!repeat) moves.promote?.(); return true; }
     if (shift && key === 'ArrowRight') { if (!repeat) moves.demote?.(); return true; }
     return false;
-  }, [createEmptyTask, hideActions, onInsertAfter, rowMoves]);
+  }, [rowMoves]);
   // END_BLOCK_TASK_BRANCH_SHORTCUTS
 
   const renderRowActions = useCallback((task: TTask, rowIndex: number) => {
@@ -1396,7 +1438,8 @@ function SimpleGridTaskListInner<TTask extends Task>({
       allowRowInsert={false}
       onPasteOverflow={onPasteOverflow}
       onCellPaste={onCellPaste}
-      onRowShortcut={onInsertAfter || onReorder ? handleRowShortcut : undefined}
+      onRowShortcut={onReorder ? handleRowShortcut : undefined}
+      insertBelow={insertBelow}
       contextMenu
       readOnly={readOnly}
       rowHeight={rowHeight}
