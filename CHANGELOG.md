@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.2] - 2026-12-01
+
+### Features
+
+- Release the SimpleGrid-backed task list with inline and range editing, compound editors, and column visibility controls.
+- Add blank task rows directly in the table and schedule tasks with either date omitted.
+- Let controlled charts apply task-list batches atomically and preserve scheduling intents for duration edits.
+
 ## [0.2.0-beta.5] - 2026-12-01
 
 ### Fixes
