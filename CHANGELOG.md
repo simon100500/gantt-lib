@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.4] - 2026-12-01
+
+### Fixes
+
+- Selecting a task name keeps the list in place when the timeline is hidden. The list can still be scrolled horizontally.
+
 ## [0.2.3] - 2026-12-01
 
 ### Fixes
