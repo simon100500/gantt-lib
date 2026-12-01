@@ -416,6 +416,8 @@ export interface SimpleGridProps<T> {
   onCellPaste?: (request: SimpleGridPasteRequest<T>) => boolean;
   /** Handle Alt-based row shortcuts while a grid cell is selected and outside editing. */
   onRowShortcut?: (row: T, key: string, shift: boolean, repeat: boolean) => boolean;
+  /** Toggle the active row's collapsed state with Alt+Tilde. */
+  onToggleRowCollapse?: (row: T) => void;
   /** Alt+Enter inserts after the selected row. In the configured editor it commits before inserting. */
   insertBelow?: { editorColumnId: string; onInsert: (row: T) => void };
   /** Shift+Delete passes the rows covered by the cell range or checked in row selection mode. */

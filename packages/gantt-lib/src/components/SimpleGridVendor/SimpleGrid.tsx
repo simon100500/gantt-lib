@@ -6,6 +6,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   OUTPUTS: Grid interactions, including one-shot focus and optional editing of a revealed cell.
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
+//   ROW_VISIBILITY: Alt+Tilde toggles the active group without editing grid data.
 //   INSERT_BELOW: Alt+Enter commits the configured editor before passing its row to the host for insertion.
 //   DELETE_ROWS: Shift+Delete sends the logical selection to the host outside editing, including rows outside the render window.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
@@ -452,6 +453,7 @@ export function SimpleGrid<T>({
   onPasteOverflow,
   onCellPaste,
   onRowShortcut,
+  onToggleRowCollapse,
   insertBelow,
   onDeleteRows,
   rowClassName,
@@ -2247,13 +2249,20 @@ export function SimpleGrid<T>({
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (active && !editing && !readOnly && onRowShortcut
+    if (active && !editing && (onRowShortcut || onToggleRowCollapse)
       && event.altKey && !event.ctrlKey && !event.metaKey
       && event.target === wrapperRef.current) {
       const row = rows[active.row];
-      if (row && !bannerKeys.has(rowKey(row)) && onRowShortcut(row, event.key, event.shiftKey, event.repeat)) {
-        event.preventDefault();
-        return;
+      if (row && !bannerKeys.has(rowKey(row))) {
+        if (onToggleRowCollapse && (event.code === 'Backquote' || event.key === '~')) {
+          event.preventDefault();
+          if (!event.repeat) onToggleRowCollapse(row);
+          return;
+        }
+        if (!readOnly && onRowShortcut?.(row, event.key, event.shiftKey, event.repeat)) {
+          event.preventDefault();
+          return;
+        }
       }
     }
     if (active && ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu')) {

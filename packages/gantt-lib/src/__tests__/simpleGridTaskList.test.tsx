@@ -217,6 +217,34 @@ describe('SimpleGrid inside GanttChart', () => {
     expect(onReorder).toHaveBeenCalledTimes(4);
   });
 
+  it('moves a locked branch among siblings without changing its parent', () => {
+    let rows: Task[] = [
+      { id: 'group', name: 'Group' },
+      { id: 'before', name: 'Before', parentId: 'group' },
+      { id: 'locked', name: 'Locked', parentId: 'group', locked: true },
+      { id: 'child', name: '', parentId: 'locked' },
+      { id: 'after', name: 'After', parentId: 'group' },
+    ];
+    const onReorder = vi.fn((next: Task[]) => { rows = next; });
+    const chart = () => <GanttChart tasks={rows} showTaskList onTasksChange={vi.fn()} onReorder={onReorder} />;
+    const { rerender } = render(chart());
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const press = (key: string, shiftKey = false) => fireEvent.keyDown(grid, { key, altKey: true, shiftKey });
+
+    fireEvent.click(screen.getByTestId('sg-cell-2-name'));
+    press('ArrowRight', true);
+    press('ArrowLeft', true);
+    expect(onReorder).not.toHaveBeenCalled();
+
+    press('ArrowDown');
+    expect(rows.map(row => row.id)).toEqual(['group', 'before', 'after', 'locked', 'child']);
+    expect(rows[3]).toMatchObject({ parentId: 'group', locked: true });
+    expect(rows[4].parentId).toBe('locked');
+    rerender(chart());
+    press('ArrowUp');
+    expect(rows.map(row => row.id)).toEqual(['group', 'before', 'locked', 'child', 'after']);
+  });
+
   it('keeps native pins beside their date and respects the row policy in both the cell and calendar', () => {
     const onTasksChange = vi.fn();
     render(<GanttChart tasks={tasks} showTaskList onTasksChange={onTasksChange}
@@ -598,11 +626,18 @@ describe('SimpleGrid inside GanttChart', () => {
     }));
   });
 
-  it('moves a collapsed subtree via the native grid gutter and preserves its hidden child', () => {
-    const tree = [{ ...tasks[0], id: 'p', name: 'Parent' }, { ...tasks[0], parentId: 'p' }, tasks[1]];
+  it.each([false, true])('moves a collapsed subtree via the grid gutter (locked: %s)', locked => {
+    const tree = [{ ...tasks[0], id: 'p', name: 'Parent', locked }, { ...tasks[0], parentId: 'p' }, tasks[1]];
     const onReorder = vi.fn();
     const { container } = render(<GanttChart tasks={tree} showTaskList collapsedParentIds={new Set(['p'])} onReorder={onReorder} />);
     const [parent, target] = positionGridRows();
+    if (locked) {
+      fireEvent.mouseDown(parent.querySelector('[data-sg-row-drag-handle]')!, { button: 0, clientY: 60 });
+      fireEvent.mouseMove(window, { clientY: 100 });
+      expect(target).not.toHaveAttribute('data-sg-row-drop');
+      fireEvent.mouseUp(window, { button: 0, clientY: 100 });
+      expect(onReorder).not.toHaveBeenCalled();
+    }
     fireEvent.mouseDown(parent.querySelector('[data-sg-row-drag-handle]')!, { button: 0, clientY: 60 });
     fireEvent.mouseMove(window, { clientY: 116 });
     expect(target).toHaveAttribute('data-sg-row-drop', 'end');
@@ -965,5 +1000,60 @@ describe('SimpleGrid inside GanttChart', () => {
     // The surviving row is projected twice: the SimpleGrid row host in the task
     // list gutter and the chart bar row share the same task identity.
     expect(container.querySelectorAll('[data-gantt-task-row-id]')).toHaveLength(2);
+  });
+
+  it('toggles the selected group with Alt+Tilde without changing nested groups', () => {
+    const tree = [
+      { id: 'group', name: 'Group' },
+      { id: 'nested', name: 'Nested', parentId: 'group' },
+      { id: 'hidden', name: 'Hidden', parentId: 'nested' },
+      { id: 'leaf', name: 'Leaf', parentId: 'group' },
+      { id: 'other', name: 'Other' },
+      { id: 'other-child', name: 'Other child', parentId: 'other' },
+    ];
+    const onTasksChange = vi.fn();
+    const { container } = render(<GanttChart tasks={tree} showTaskList onTasksChange={onTasksChange} />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const row = (id: string) => container.querySelector(`tr[data-gantt-task-row-id="${id}"]`);
+    const nameCell = (id: string) => row(id)!.querySelector('td[data-column-id="name"]')!;
+    const shortcut = { key: '`', code: 'Backquote', altKey: true };
+
+    fireEvent.click(nameCell('nested'));
+    fireEvent.keyDown(grid, { ...shortcut, key: 'ё' });
+    expect(row('hidden')).toBeNull();
+    fireEvent.click(nameCell('group'));
+    fireEvent.keyDown(grid, { key: '-', code: 'NumpadSubtract', altKey: true });
+    expect(row('nested')).not.toBeNull();
+    fireEvent.keyDown(grid, shortcut);
+    fireEvent.keyDown(grid, { ...shortcut, repeat: true });
+    expect(row('nested')).toBeNull();
+    expect(row('leaf')).toBeNull();
+    expect(row('other-child')).not.toBeNull();
+    expect(nameCell('group')).toHaveAttribute('data-active', 'true');
+
+    fireEvent.keyDown(grid, { key: '+', code: 'NumpadAdd', altKey: true });
+    expect(row('nested')).toBeNull();
+    fireEvent.keyDown(grid, shortcut);
+    expect(row('nested')).not.toBeNull();
+    expect(row('hidden')).toBeNull();
+    expect(row('leaf')).not.toBeNull();
+    expect(nameCell('group')).toHaveAttribute('data-active', 'true');
+
+    fireEvent.keyDown(grid, { key: 'F2' });
+    fireEvent.keyDown(screen.getByTestId('sg-editor-input'), shortcut);
+    expect(row('leaf')).not.toBeNull();
+    expect(onTasksChange).not.toHaveBeenCalled();
+  });
+
+  it('supports Alt+Tilde on the read-only task list', () => {
+    const tree = [{ id: 'p', name: 'Parent' }, { id: 'c', name: 'Child', parentId: 'p' }];
+    render(<GanttChart tasks={tree} showTaskList />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    fireEvent.click(screen.getByTestId('sg-cell-0-name'));
+    const shortcut = { key: '~', code: 'Backquote', altKey: true, shiftKey: true };
+    fireEvent.keyDown(grid, shortcut);
+    expect(screen.queryByTestId('sg-cell-1-name')).toBeNull();
+    fireEvent.keyDown(grid, shortcut);
+    expect(screen.getByTestId('sg-cell-1-name')).toHaveTextContent('Child');
   });
 });

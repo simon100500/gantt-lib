@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.5] - 2026-12-02
+
+### Features
+
+- Toggle the selected task group with `Alt` + `~` while preserving the state of nested groups.
+
+### Fixes
+
+- Allow locked tasks and their descendants to move among siblings with the row shortcuts or by dragging the row number.
+
 ## [0.200.4] - 2026-12-02
 
 ### Fixes

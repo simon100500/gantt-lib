@@ -4,6 +4,8 @@
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
 // OUTPUTS: Validated row changes, host paste requests, dependency edits, blank-row insertion from controls and keyboard, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
 // ROW_SHORTCUTS: Plan keyboard and menu moves against the full sibling order, retaining every descendant.
+// LOCKED_ROWS: Allow reordering under the current parent while guarding changes to a locked row's parent.
+// GROUP_VISIBILITY: Toggle the selected group's collapse state on Alt+Tilde.
 // ROW_SHORTCUT_FOCUS: Open a collapsed destination before changing parent so the moved task remains selected.
 // INSERT_BELOW: Queue discrete Alt+Enter presses until the inserted sibling is visible and the host accepts it.
 // DELETE_ROWS: Forward selected, unlocked task rows to the host's batch deletion action.
@@ -281,13 +283,15 @@ function SimpleGridTaskListInner<TTask extends Task>({
   const [durationPreview, setDurationPreview] = useState<TTask | null>(null);
   const canReorder = !!onReorder && !disableReorder;
   const resolveRowDrop = useCallback((moved: TTask, target: TTask, placement: SimpleGridRowDropPlacement) => {
-    if (!onReorder || moved.locked || (moved.id === target.id && placement !== 'end')) return;
+    if (!onReorder || (moved.id === target.id && placement !== 'end')) return;
     if (placement === 'inside' && target.type === 'milestone') return;
     const targetIndex = tasks.indexOf(target);
     const plan = getVisibleReorderPlan(allTasks, tasks, moved.id, {
       index: targetIndex, placement, allowExistingParent: true,
     });
-    if (!plan || (plan.originOrderedIndex === plan.insertIndex && (moved.parentId || undefined) === plan.inferredParentId)) return;
+    if (!plan) return;
+    const changesParent = (moved.parentId || undefined) !== plan.inferredParentId;
+    if (changesParent ? moved.locked : plan.originOrderedIndex === plan.insertIndex) return;
     const subtree = new Set([moved.id]);
     for (const task of allTasks) {
       if (task.parentId && subtree.has(task.parentId)) subtree.add(task.id);
@@ -329,9 +333,9 @@ function SimpleGridTaskListInner<TTask extends Task>({
   }, [selectedChip, highlightedTaskIds, selectedTaskId, fillParentRows, parents, selectingPredecessorFor]);
   const rowHeaderLabel = useCallback((task: Task) => (
     <span
-      data-sg-row-drag-handle={canReorder && !task.locked ? '' : undefined}
+      data-sg-row-drag-handle={canReorder ? '' : undefined}
       className="gantt-simple-grid-number"
-      title={canReorder && !task.locked ? 'Перетащить задачу' : undefined}
+      title={canReorder ? 'Перетащить задачу' : undefined}
     >
       <span>{numberMap[task.id] || ''}</span>
     </span>
@@ -1067,16 +1071,16 @@ function SimpleGridTaskListInner<TTask extends Task>({
   }, [allTasks, collapsed, onReorder, onToggleCollapse]);
 
   const rowMoves = useCallback((task: TTask) => {
-    if (!canReorder || task.locked || hideActions) return {};
+    if (!canReorder || hideActions) return {};
     const { before, after } = adjacentSiblings.get(task.id) ?? {};
     const parent = task.parentId ? byId.get(task.parentId) : undefined;
     const grandparent = parent?.parentId ? byId.get(parent.parentId) : undefined;
     return {
       moveUp: before ? () => moveBranch(task, before, false, task.parentId) : undefined,
       moveDown: after ? () => moveBranch(task, after, true, task.parentId) : undefined,
-      demote: before && !before.locked && before.type !== 'milestone'
+      demote: !task.locked && before && !before.locked && before.type !== 'milestone'
         ? () => moveBranch(task, before, true, before.id) : undefined,
-      promote: parent && !grandparent?.locked
+      promote: !task.locked && parent && !grandparent?.locked
         ? () => moveBranch(task, parent, true, parent.parentId) : undefined,
     };
   }, [adjacentSiblings, byId, canReorder, hideActions, moveBranch]);
@@ -1443,6 +1447,11 @@ function SimpleGridTaskListInner<TTask extends Task>({
       onPasteOverflow={onPasteOverflow}
       onCellPaste={onCellPaste}
       onRowShortcut={onReorder ? handleRowShortcut : undefined}
+      onToggleRowCollapse={(task) => {
+        if (task.composite || parents.has(task.id)) {
+          onToggleCollapse(task.id);
+        }
+      }}
       insertBelow={insertBelow}
       onDeleteRows={onDeleteTasks && !hideActions
         ? selection => {
