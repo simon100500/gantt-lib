@@ -1,5 +1,12 @@
+// START_MODULE_CONTRACT
+// PURPOSE: Verify chart visibility and task-list interaction across chart layouts.
+// SCOPE: Chart surface, task selection, scroll requests, labels, and hydration.
+// INPUTS: GanttChart visibility props and task fixtures.
+// OUTPUTS: Assertions on rendered UI and scroll requests when a task name is selected.
+// END_MODULE_CONTRACT
+
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
@@ -54,6 +61,29 @@ describe('GanttChart showChart', () => {
     expect(chartSurface).not.toBeNull();
     expect(chartSurface?.classList.contains('gantt-chart-hidden')).toBe(true);
     expect(getComputedStyle(chartSurface as HTMLDivElement).display).toBe('none');
+  });
+
+  it('selects a task name with the chart hidden and scrolls to its date with the chart visible', () => {
+    const { container, getByTestId, rerender } = render(
+      <GanttChart tasks={tasks} showTaskList showChart={false} />
+    );
+    const scroller = container.querySelector('.gantt-scrollContainer') as HTMLDivElement;
+    const scrollTo = vi.fn();
+    scroller.scrollTo = scrollTo;
+    scroller.scrollLeft = 24;
+
+    const nameCell = getByTestId('sg-cell-0-name');
+    fireEvent.click(nameCell);
+
+    expect(nameCell.hasAttribute('data-active')).toBe(true);
+    expect(nameCell.closest('tr')?.hasAttribute('data-gantt-row-selected')).toBe(true);
+    expect(scroller.scrollLeft).toBe(24);
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    rerender(<GanttChart tasks={tasks} showTaskList showChart />);
+    fireEvent.click(nameCell);
+
+    expect(scrollTo).toHaveBeenCalledWith({ left: expect.any(Number), behavior: 'smooth' });
   });
 
   it('conditionally renders external task date and name labels', () => {

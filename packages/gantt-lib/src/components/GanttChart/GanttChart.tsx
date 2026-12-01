@@ -89,8 +89,9 @@ import './GanttChart.css';
 // PURPOSE: Render the public Gantt chart API and adapt completed UI scheduling actions to persistence callbacks.
 // SCOPE: Render a SimpleGrid task list and emit one semantic GanttScheduleIntent; keep materialized cascades as preview/result data; select a deferred cascade preview for large charts; index parent IDs without repeated task scans; reconcile transient drag geometry with controlled task updates; control optional task date/name labels; render explicit host-scoped activity edges and chain/incoming/outgoing selection through native DependencyLines.
 // DEPENDS: TaskList, TaskRow/useTaskDrag, core scheduling preview functions.
-// INPUTS: GanttChartProps including showTaskDateLabels, showTaskNames, printDependencyLabels, and an optional exact dateRange.
+// INPUTS: GanttChartProps including showChart, showTaskDateLabels, showTaskNames, printDependencyLabels, and an optional exact dateRange.
 // OUTPUTS: Interactive task list/chart with configurable external task labels and print-friendly dependency text.
+// OUTPUTS: Task-list activation selects the task and scrolls to it only when the chart surface is visible.
 // INVARIANT: onScheduleIntent suppresses scheduling persistence through onTasksChange/onCascade.
 // INVARIANT: Dependency edits accompanied by date snapping emit their structural change with original dates before the schedule-only intent.
 // INVARIANT: Any controlled task schedule replacement, including one outside an active drag, invalidates every transient drag/cascade coordinate before dependency geometry is retained.
@@ -896,6 +897,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     onTaskDateChangeModeChange: externalOnTaskDateChangeModeChange,
     printDependencyLabels = false,
   } = props;
+  const showChartSurface = isTableMatrixMode || isPlanFactMode || showChart;
   // START_BLOCK_SHARED_ACTIVITY_EDGES
   // Общий оверлей связей работает только с явными activityDependencies: связи
   // работ в строке рисует сама строка (лёгкий построчный рендер), а межстрочные
@@ -2888,7 +2890,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             onDateChangeModeChange={handleTaskDateChangeMode}
             selectedChip={selectedChip}
             onSelectedChipChange={setSelectedChip}
-            onScrollToTask={scrollToTask}
+            onScrollToTask={showChartSurface ? scrollToTask : handleTaskSelect}
             businessDays={businessDays}
             isWeekend={isCustomWeekend}
             highlightedTaskIds={taskListHighlightedTaskIds}
@@ -2906,7 +2908,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
 
           {/* Chart area */}
           <div
-            className={isTableMatrixMode || isPlanFactMode || showChart ? 'gantt-chartSurface' : 'gantt-chartSurface gantt-chart-hidden'}
+            className={showChartSurface ? 'gantt-chartSurface' : 'gantt-chartSurface gantt-chart-hidden'}
             style={{
               minWidth: isTableMatrixMode
                 ? (matrixWidth !== undefined ? `${matrixWidth}px` : undefined)
@@ -2919,7 +2921,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                   ? `${renderGridWidth}px`
                 : undefined,
               flex: isTableMatrixMode || isPlanFactMode ? '0 0 auto' : 1,
-              display: isTableMatrixMode || isPlanFactMode || showChart ? undefined : 'none',
+              display: showChartSurface ? undefined : 'none',
             }}
           >
             {isTableMatrixMode ? (
