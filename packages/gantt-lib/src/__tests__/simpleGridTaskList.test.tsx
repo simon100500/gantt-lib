@@ -141,6 +141,45 @@ describe('SimpleGrid inside GanttChart', () => {
     expect(onInsertAfter).toHaveBeenCalledTimes(1);
   });
 
+  it('reveals an indented row under a collapsed sibling and keeps it selected for immediate outdent', () => {
+    function Demo() {
+      const [rows, setRows] = React.useState<Task[]>([
+        { id: 'group', name: 'Group' },
+        { id: 'parent', name: 'Parent', parentId: 'group' },
+        { id: 'hidden', name: 'Hidden', parentId: 'parent' },
+        { id: 'move', name: 'Move', parentId: 'group' },
+        { id: 'next', name: 'Next', parentId: 'group' },
+      ]);
+      const [collapsed, setCollapsed] = React.useState(new Set(['parent']));
+      return <GanttChart tasks={rows} showTaskList onTasksChange={() => {}} onReorder={setRows}
+        collapsedParentIds={collapsed}
+        onToggleCollapse={id => setCollapsed(previous => {
+          const next = new Set(previous);
+          if (!next.delete(id)) next.add(id);
+          return next;
+        })} />;
+    }
+
+    const { container } = render(<Demo />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const row = (id: string) => container.querySelector(`tr[data-gantt-task-row-id="${id}"]`)!;
+    const nameCell = (id: string) => row(id).querySelector('td[data-column-id="name"]')!;
+    const number = (id: string) => row(id).querySelector('.gantt-simple-grid-number')?.textContent;
+    const press = (key: string) => fireEvent.keyDown(grid, { key, altKey: true, shiftKey: true });
+
+    expect(row('hidden')).toBeNull();
+    fireEvent.click(nameCell('move'));
+    press('ArrowRight');
+    expect(row('hidden')).not.toBeNull();
+    expect(nameCell('move')).toHaveAttribute('data-active', 'true');
+    expect(number('move')).toBe('1.1.2');
+
+    press('ArrowLeft');
+    expect(nameCell('move')).toHaveAttribute('data-active', 'true');
+    expect(number('move')).toBe('1.2');
+    expect(number('next')).toBe('1.3');
+  });
+
   it('moves complete branches among siblings and outdents immediately past the old parent', () => {
     let rows: Task[] = [
       { id: 'group', name: 'Group' },

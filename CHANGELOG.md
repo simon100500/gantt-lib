@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.3] - 2026-12-02
+
+### Fixes
+
+- Indenting into a collapsed branch opens it and keeps the moved task selected for immediate outdent.
+
 ## [0.200.2] - 2026-12-02
 
 ### Features

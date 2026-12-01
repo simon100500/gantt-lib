@@ -4,6 +4,7 @@
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
 // OUTPUTS: Validated row changes, host paste requests, dependency edits, blank-row insertion from controls and keyboard, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
 // ROW_SHORTCUTS: Plan keyboard and menu moves against the full sibling order, retaining every descendant.
+// ROW_SHORTCUT_FOCUS: Open a collapsed destination before changing parent so the moved task remains selected.
 // INSERT_BELOW: Queue discrete Alt+Enter presses until the inserted sibling is visible and the host accepts it.
 // DELETE_ROWS: Forward selected, unlocked task rows to the host's batch deletion action.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
@@ -1061,8 +1062,9 @@ function SimpleGridTaskListInner<TTask extends Task>({
       }
     }
     remaining.splice(insertIndex, 0, ...branch);
+    if (parentId && parentId !== task.parentId && collapsed.has(parentId)) onToggleCollapse(parentId);
     onReorder(remaining, task.id, parentId);
-  }, [allTasks, onReorder]);
+  }, [allTasks, collapsed, onReorder, onToggleCollapse]);
 
   const rowMoves = useCallback((task: TTask) => {
     if (!canReorder || task.locked || hideActions) return {};
