@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] - 2026-12-01
+
+### Fixes
+
+- Use an existing task duration to fill the opposite date when a start or end is entered in the table or on the timeline.
+
 ## [0.2.2] - 2026-12-01
 
 ### Features
