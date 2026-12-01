@@ -1,6 +1,6 @@
 /* START_MODULE_CONTRACT
  * PURPOSE: Style the native chart task list and its editors.
- * SCOPE: Keep date controls aligned and display dismissible grid errors over a bounded area.
+ * SCOPE: Keep date controls aligned, size day labels independently of their hit area, and display dismissible grid errors over a bounded area.
  * INPUTS: SimpleGrid state attributes and gantt-lib theme variables.
  * OUTPUTS: Aligned date controls and a scrollable error message whose close action stays visible during horizontal scrolling.
  * END_MODULE_CONTRACT */
@@ -619,6 +619,10 @@
 
 .gantt-grid-date-picker :is(.gantt-cal-weekday, .gantt-cal-empty-day, .gantt-day-btn) {
   width: 100%;
+}
+
+.gantt-grid-date-picker .gantt-day-btn {
+  font-size: 0.75rem;
 }
 
 .gantt-grid-date-picker .gantt-datepicker-fixed-actions {

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.4] - 2026-12-02
+
+### Fixes
+
+- Use smaller day labels in the task-list date picker while preserving the size of the date buttons.
+
 ## [0.200.3] - 2026-12-02
 
 ### Fixes
