@@ -418,6 +418,8 @@ export interface SimpleGridProps<T> {
   onRowShortcut?: (row: T, key: string, shift: boolean, repeat: boolean) => boolean;
   /** Alt+Enter inserts after the selected row. In the configured editor it commits before inserting. */
   insertBelow?: { editorColumnId: string; onInsert: (row: T) => void };
+  /** Shift+Delete passes the rows covered by the cell range or checked in row selection mode. */
+  onDeleteRows?: (rows: readonly T[]) => void;
   rowClassName?: (row: T, rowIndex: number) => string | undefined;
   rowAttributes?: (row: T, rowIndex: number) => Record<`data-${string}`, string | undefined>;
   onActiveRowChange?: (row: T) => void;

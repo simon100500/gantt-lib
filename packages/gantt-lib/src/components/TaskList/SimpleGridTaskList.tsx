@@ -5,6 +5,7 @@
 // OUTPUTS: Validated row changes, host paste requests, dependency edits, blank-row insertion from controls and keyboard, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
 // ROW_SHORTCUTS: Plan keyboard and menu moves against the full sibling order, retaining every descendant.
 // INSERT_BELOW: Queue discrete Alt+Enter presses until the inserted sibling is visible and the host accepts it.
+// DELETE_ROWS: Forward selected, unlocked task rows to the host's batch deletion action.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
 // END_MODULE_CONTRACT
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -195,6 +196,7 @@ interface Props<TTask extends Task> {
   addTaskLabel?: string;
   onInsertAfter?: (id: string, task: Task) => void;
   onDelete?: (id: string) => void;
+  onDeleteTasks?: (ids: readonly string[]) => void;
   onPromote?: (id: string) => void;
   onDemote?: (id: string, parentId: string) => void;
   onUngroup?: (id: string) => void;
@@ -247,7 +249,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
   onPasteOverflow, onCellPaste, getRowScrollContainer,
   bodyMinHeight, skeletonRowCount = 0, rowContentLines = 1,
   onReorder, disableReorder, onAdd, enableAddTask, addTaskLabel = 'Добавить задачу', onInsertAfter,
-  onDelete, onPromote, onDemote, onUngroup, defaultTaskDurationDays, menuCommands, renderActions, renderMenu,
+  onDelete, onDeleteTasks, onPromote, onDemote, onUngroup, defaultTaskDurationDays, menuCommands, renderActions, renderMenu,
   hideActions, getRowClassName, dateChangeMode, onDateChangeModeChange, showTaskDatePins = true, renderTaskDateAction,
 }: Props<TTask>) {
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -1440,6 +1442,12 @@ function SimpleGridTaskListInner<TTask extends Task>({
       onCellPaste={onCellPaste}
       onRowShortcut={onReorder ? handleRowShortcut : undefined}
       insertBelow={insertBelow}
+      onDeleteRows={onDeleteTasks && !hideActions
+        ? selection => {
+          const ids = selection.filter(task => !task.locked).map(task => task.id);
+          if (ids.length > 0) onDeleteTasks(ids);
+        }
+        : undefined}
       contextMenu
       readOnly={readOnly}
       rowHeight={rowHeight}

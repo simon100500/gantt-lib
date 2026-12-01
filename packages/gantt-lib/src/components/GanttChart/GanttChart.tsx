@@ -9,6 +9,7 @@
 // GRID_FEEDBACK: Grid edit failures remain visible until dismissed or replaced by another attempt.
 // GRID_DURATION: A duration-column batch carries its semantic resize intent separately from the draft boundaries.
 // GRID_ROW_ACTIONS: Forward selected-cell paste requests and share keyboard branch moves with task-list menu commands.
+// GRID_ROW_DELETE: Send a selected range's unlocked task IDs to the host in one deletion callback.
 // PLANNING_RANGE: Choosing a date for an open task with a duration completes its range using the project calendar.
 // INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
@@ -555,6 +556,8 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   onAdd?: (task: TTask) => void;
   /** Callback when a task is deleted via the task list */
   onDelete?: (taskId: string) => void;
+  /** Handle Shift+Delete as one operation. Receives the selected task IDs; the host handles hierarchy and persistence. */
+  onDeleteTasks?: (taskIds: readonly string[]) => void;
   /** Insert a blank task-list row after the given task and its subtree, at the same hierarchy level. */
   /** Insert a sibling. A handler may return or resolve false to reject queued insertions after it. */
   onInsertAfter?: (taskId: string, newTask: TTask) => void;
@@ -854,6 +857,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     showBaseline = false,
     onAdd,
     onDelete,
+    onDeleteTasks,
     onInsertAfter,
     onReorder,
     disableTaskListReorder = false,
@@ -2884,7 +2888,8 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             enableAddTask={enableAddTask}
             addTaskLabel={addTaskLabel}
             onInsertAfter={onInsertAfter as ((taskId: string, task: Task) => void) | undefined}
-            onDelete={onDelete ? handleDelete : undefined}
+            onDelete={onDelete ? handleDelete : onDeleteTasks ? taskId => onDeleteTasks([taskId]) : undefined}
+            onDeleteTasks={onDeleteTasks}
             onPromote={onPromoteTask ?? (onTasksChange ? handlePromoteTask : undefined)}
             onDemote={onDemoteTask ?? (onTasksChange ? handleDemoteTask : undefined)}
             onUngroup={onUngroupTask ?? (onTasksChange ? handleUngroupTask : undefined)}

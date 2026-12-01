@@ -27,6 +27,36 @@ function positionGridRows() {
 }
 
 describe('SimpleGrid inside GanttChart', () => {
+  it('deletes the rows crossed by a name range in one action and preserves ordinary Delete', () => {
+    const fixtures = [...tasks, { id: 'c', name: 'C', locked: true }, { id: 'd', name: 'D' }];
+    const onDeleteTasks = vi.fn();
+    const onTasksChange = vi.fn();
+    render(<GanttChart tasks={fixtures} showTaskList onTasksChange={onTasksChange} onDeleteTasks={onDeleteTasks} />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    fireEvent.click(screen.getByTestId('sg-cell-0-name'));
+    fireEvent.keyDown(grid, { key: 'ArrowDown', shiftKey: true });
+    fireEvent.keyDown(grid, { key: 'ArrowDown', shiftKey: true });
+    fireEvent.keyDown(grid, { key: 'Delete', shiftKey: true });
+    expect(onDeleteTasks).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+    expect(onTasksChange).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(grid, { key: 'Delete' });
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith(tasks.map(task => ({ ...task, name: '' })));
+    fireEvent.keyDown(grid, { key: 'F2' });
+    fireEvent.keyDown(screen.getByTestId('sg-editor-input'), { key: 'Delete', shiftKey: true });
+    expect(onDeleteTasks).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the checked rows when the task-list checkbox has focus', () => {
+    const onDeleteTasks = vi.fn();
+    const fixtures = [...tasks, { id: 'c', name: 'C' }];
+    render(<GanttChart tasks={fixtures} showTaskList onTasksChange={vi.fn()} onDeleteTasks={onDeleteTasks}
+      enableTaskMultiSelect selectedTaskIds={new Set(['a', 'c'])} onSelectedTaskIdsChange={vi.fn()} />);
+    const checkbox = screen.getByRole('checkbox', { name: 'Выбрать работу 1. A' });
+    fireEvent.keyDown(checkbox, { key: 'Delete', shiftKey: true });
+    expect(onDeleteTasks).toHaveBeenCalledExactlyOnceWith(['a', 'c']);
+  });
+
   it('lets the host handle paste against logical rows and preserves native paste when declined', () => {
     const onTasksChange = vi.fn();
     const onTaskListPaste = vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false);

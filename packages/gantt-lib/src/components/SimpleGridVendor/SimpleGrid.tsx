@@ -7,6 +7,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
 //   INSERT_BELOW: Alt+Enter commits the configured editor before passing its row to the host for insertion.
+//   DELETE_ROWS: Shift+Delete sends the logical selection to the host outside editing, including rows outside the render window.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
 //   DEPENDS: M-GRID-TYPES, M-GRID-UTILS, M-GRID-EDITORS, M-GRID-CONTEXT-MENU, M-GRID-DATE-PICKER, M-GRID-COMMENTS
 //   LINKS: M-GRID-BARREL, M-GRID-TESTS, V-M-GRID-RUNTIME, V-M-GRID-COMMENTS
@@ -452,6 +453,7 @@ export function SimpleGrid<T>({
   onCellPaste,
   onRowShortcut,
   insertBelow,
+  onDeleteRows,
   rowClassName,
   rowAttributes,
   onActiveRowChange,
@@ -2434,6 +2436,25 @@ export function SimpleGrid<T>({
     insertBelow.onInsert(row);
   };
 
+  const handleDeleteRowsKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!onDeleteRows || editing || readOnly || event.nativeEvent.isComposing
+      || event.key !== 'Delete' || !event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    const grid = wrapperRef.current;
+    const rowCheckbox = target instanceof HTMLInputElement && target.type === 'checkbox'
+      && target.hasAttribute('data-sg-row-selection') && target.closest('[data-sg]') === grid;
+    if (target !== grid && !rowCheckbox) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    const selected = rowSelectionMode && selectedRows.size > 0 && (rowCheckbox || !selection)
+      ? rows.filter(row => selectedRows.has(rowKey(row)))
+      : selection && !rowCheckbox ? rows.slice(selection.min.row, selection.max.row + 1) : [];
+    const targets = selected.filter(row => !bannerKeys.has(rowKey(row)));
+    if (targets.length) onDeleteRows(targets);
+  };
+
   const handleCellMouseDown = (event: ReactMouseEvent<HTMLTableCellElement>, rowIndex: number, navIndex: number) => {
     if ((event.target as HTMLElement).closest('[data-sg-checkbox]')) return; // the checkbox owns the whole click
     if ((event.target as HTMLElement).closest('[data-sg-editor]') || ((event.target as HTMLElement).closest('[data-sg-portal]') && !wrapperRef.current?.contains(event.target as Node))) return;
@@ -3186,7 +3207,10 @@ export function SimpleGrid<T>({
       onClickCapture={event=>captureCollapseScroll(event.target)}
       onCut={handleCut}
       onKeyDown={handleKeyDown}
-      onKeyDownCapture={handleInsertBelowKey}
+      onKeyDownCapture={event => {
+        handleDeleteRowsKey(event);
+        handleInsertBelowKey(event);
+      }}
       onPaste={handlePaste}
       onScroll={handleViewportScroll}
       ref={wrapperRef}
@@ -3335,6 +3359,7 @@ export function SimpleGrid<T>({
               {rowSelectionMode && (
                 <input
                   ref={selectAllRowsRef}
+                  data-sg-row-selection=""
                   aria-label={selectAllRowsLabel}
                   onKeyDown={(event) => event.stopPropagation()}
                   type="checkbox"
@@ -3529,6 +3554,7 @@ export function SimpleGrid<T>({
                   style={rowSelectionMode ? { justifyContent: 'flex-start', paddingLeft: 5 } : undefined}>
                   {rowSelectionMode && (
                     <input
+                      data-sg-row-selection=""
                       aria-label={rowSelectionLabel?.(row, sourceIndex(rowIndex))
                         ?? `Выбрать строку ${rowIndex + 1}`}
                       onMouseDown={(event) => event.stopPropagation()}
