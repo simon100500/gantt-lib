@@ -61,7 +61,7 @@ const tasks: Task[] = [
 
 - With neither date set, the chart shows an **Assign dates** action for editable tasks. The calendar lets the user set both dates in one session.
 - With one date set, the bar fades toward the open end. Its known edge can be moved or linked. Groups with incomplete children display their known date range as preliminary.
-- Entering a duration with one date set calculates the missing boundary in project days. Clearing a date also clears the duration estimate. With both dates empty, duration can be entered as an estimate.
+- Entering a duration with one date set calculates the missing boundary in project days. An existing estimate also completes the range when a start or end date is entered. Clearing a date clears the duration estimate.
 - TypeScript consumers should handle `undefined` before doing date arithmetic and in handlers that persist date changes.
 
 ---

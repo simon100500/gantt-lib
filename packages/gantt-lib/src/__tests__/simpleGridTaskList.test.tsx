@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify native SimpleGrid task-list scheduling boundaries.
-// SCOPE: Column sizing, date pins, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
+// SCOPE: Column sizing, date pins, range completion from a selected date and duration, immediate blank-row insertion and cell editing, compound cells, controlled grid batches, validation, undo ownership, and shared tree visibility.
 // INPUTS: User events on GanttChart.
 // OUTPUTS: Atomic updates with duration intents, dismissible grid errors, aligned table and timeline rows, and retained blank rows after cancellation.
 // END_MODULE_CONTRACT
@@ -104,7 +104,7 @@ describe('SimpleGrid inside GanttChart', () => {
   it('adds a task by name and edits its estimate before either date is known', () => {
     function Project() {
       const [items, setItems] = React.useState<Task[]>([]);
-      return <GanttChart tasks={items} showTaskList enableAddTask businessDays={false}
+      return <GanttChart tasks={items} showTaskList enableAddTask businessDays={false} taskDateChangeMode="free"
         onAdd={task => setItems([...items, task])}
         onTasksChange={updates => setItems(items.map(task => updates.find(update => update.id === task.id) ?? task))} />;
     }
@@ -136,13 +136,13 @@ describe('SimpleGrid inside GanttChart', () => {
     const first = calendar.querySelector<HTMLButtonElement>('[data-day]:not([disabled])')!;
     const firstDate = first.dataset.day!;
     fireEvent.click(first);
-    expect(container.querySelector('[data-open-edge="end"]')).toBeInTheDocument();
-    expect(end).toHaveTextContent('–');
+    expect(container.querySelector('.gantt-partial-task')).toBeNull();
+    expect(end).not.toHaveTextContent('–');
     expect(duration).toHaveTextContent('7 д');
     shifts.forEach(button => expect(button).toBeEnabled());
 
     fireEvent.click(within(calendar).getByRole('button', { name: /^Окончание,/ }));
-    shifts.forEach(button => expect(button).toBeDisabled());
+    shifts.forEach(button => expect(button).toBeEnabled());
     const nextDate = new Date(firstDate);
     nextDate.setUTCDate(nextDate.getUTCDate() + 3);
     const nextDay = nextDate.toISOString().slice(0, 10);
@@ -203,6 +203,60 @@ describe('SimpleGrid inside GanttChart', () => {
     fireEvent.keyDown(within(duration).getByTestId('sg-editor-input'), { key: 'Enter' });
     expect(onTasksChange).toHaveBeenCalledOnce();
     expect(onTasksChange.mock.calls[0][0]).toMatchObject([{ startDate: '2026-02-13', endDate: '2026-02-16' }]);
+  });
+
+  it.each([
+    ['startDate', '2026-02-13', false, '2026-02-13', '2026-02-15', 3, 'task'],
+    ['endDate', '2026-02-17', true, '2026-02-12', '2026-02-17', 3, 'task'],
+    ['endDate', '2026-02-17', false, '2026-02-17', '2026-02-17', 0, 'milestone'],
+  ] as const)('completes the drafted range when selecting %s at %s', (field, date, businessDays, startDate, endDate, durationDays, type) => {
+    const onTasksChange = vi.fn();
+    const onScheduleIntent = vi.fn();
+    vi.setSystemTime(new Date('2026-02-01T12:00:00Z'));
+    try {
+      render(<GanttChart tasks={[{ id: 'open', name: 'Работа', durationDays }]}
+        customDays={[{ date: new Date('2026-02-16'), type: 'weekend' }]} showTaskList businessDays={businessDays}
+        onTasksChange={onTasksChange} onScheduleIntent={onScheduleIntent} />);
+      const cell = screen.getByTestId(`sg-cell-0-${field}`);
+      fireEvent.click(within(cell).getByRole('button', { name: /Открыть календарь/ }));
+      fireEvent.click(screen.getByRole('dialog').querySelector(`[data-day="${date}"]`)!);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ startDate, endDate })]);
+    expect(onTasksChange.mock.calls[0][0][0].type ?? 'task').toBe(type);
+    expect(onScheduleIntent).not.toHaveBeenCalled();
+  });
+
+  it('uses the duration for a one-column paste and keeps both dates from a pasted range', async () => {
+    const onTaskListBatchEdit = vi.fn();
+    const onTasksChange = vi.fn();
+    render(<GanttChart tasks={[{ id: 'open', name: 'Работа', durationDays: 15 }]}
+      showTaskList businessDays={false} onTasksChange={onTasksChange} onScheduleIntent={vi.fn()}
+      onTaskListBatchEdit={onTaskListBatchEdit} />);
+    const grid = screen.getByRole('grid', { name: 'Список задач' });
+    const start = screen.getByTestId('sg-cell-0-startDate');
+    fireEvent.click(start);
+    fireEvent.paste(grid, { clipboardData: { getData: () => '2026-12-10' } });
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ startDate: '2026-12-10', endDate: '2026-12-24' })]);
+
+    fireEvent.click(start);
+    fireEvent.paste(grid, { clipboardData: { getData: () => '2026-12-10\t2026-12-17' } });
+    await waitFor(() => expect(onTaskListBatchEdit).toHaveBeenCalledExactlyOnceWith([
+      expect.objectContaining({ task: expect.objectContaining({ startDate: '2026-12-10', endDate: '2026-12-17' }) }),
+    ]));
+  });
+
+  it('completes the range when a duration-only task gets its end date from the timeline', () => {
+    const onTasksChange = vi.fn();
+    render(<GanttChart tasks={[{ id: 'open', name: 'Работа', durationDays: 15 }]}
+      dateRange={{ start: new Date('2026-12-01'), end: new Date('2026-12-31') }} businessDays={false}
+      onTasksChange={onTasksChange} onScheduleIntent={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить даты' }));
+    const calendar = screen.getByRole('dialog');
+    fireEvent.click(within(calendar).getByRole('button', { name: /^Окончание,/ }));
+    fireEvent.click(calendar.querySelector('[data-day="2026-12-25"]')!);
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ startDate: '2026-12-11', endDate: '2026-12-25' })]);
   });
 
   it('marks the known date and previews a continuous range while picking the missing end', () => {

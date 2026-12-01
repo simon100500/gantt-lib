@@ -8,6 +8,7 @@
 // OUTPUTS: Capability-checked row operations, fixed-date field edits and optional direct grid batches delivered to their host callbacks.
 // GRID_FEEDBACK: Grid edit failures remain visible until dismissed or replaced by another attempt.
 // GRID_DURATION: A duration-column batch carries its semantic resize intent separately from the draft boundaries.
+// PLANNING_RANGE: Choosing a date for an open task with a duration completes its range using the project calendar.
 // INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
 
@@ -29,6 +30,8 @@ import {
   areTasksHierarchicallyRelated,
   snapTaskToDependency,
   clampTaskRangeForIncomingFS,
+  buildTaskRangeFromStart,
+  buildTaskRangeFromEnd,
   resizeTaskWithCascade,
   parseDateOnly,
   getTaskDuration,
@@ -204,6 +207,28 @@ function getFullMonthDays(tasks: Array<{ startDate: string | Date; endDate: stri
   }
 
   return days;
+}
+
+function completePlanningRange(
+  task: Task,
+  field: 'startDate' | 'endDate',
+  businessDays: boolean,
+  weekendPredicate: (date: Date) => boolean,
+): Task {
+  const date = task[field];
+  const isStart = field === 'startDate';
+  const opposite = isStart ? 'endDate' : 'startDate';
+  const duration = task.durationDays;
+  if (!date || task[opposite] || duration === undefined || !Number.isSafeInteger(duration) || duration < 0) return task;
+
+  const buildRange = isStart ? buildTaskRangeFromStart : buildTaskRangeFromEnd;
+  const { start, end } = buildRange(parseDateOnly(date), Math.max(1, duration), businessDays, weekendPredicate);
+  return {
+    ...task,
+    startDate: start.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10),
+    ...(duration === 0 && { type: 'milestone' }),
+  };
 }
 
 function getPlanFactRangeTasks<TTask extends Task>(tasks: TTask[]): Array<{ startDate: string | Date; endDate: string | Date }> {
@@ -2643,6 +2668,9 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   }, []);
 
   // START_BLOCK_SIMPLEGRID_TASK_UPDATES
+  const handleUnscheduledDateChange = useCallback((task: Task, field: 'startDate' | 'endDate') => {
+    handleTaskChange([completePlanningRange(task, field, businessDays, isCustomWeekend)]);
+  }, [handleTaskChange, businessDays, isCustomWeekend]);
   // Direct grid batches belong to the host before any local scheduling or progress cascade.
   const [simpleGridError, setSimpleGridError] = useState('');
   const dismissSimpleGridError = useCallback(() => setSimpleGridError(''), []);
@@ -2668,9 +2696,13 @@ function TaskGanttChartInner<TTask extends Task = Task>(
       return reject('Список задач изменился. Повторите действие с текущими строками');
     }
     const dateKey = (value?: string | Date) => value instanceof Date ? value.toISOString().slice(0, 10) : value?.slice(0, 10) ?? '';
-    const edits = nextVisible.flatMap((task, index) => {
+    const editedDate = editedColumnId === 'startDate' || editedColumnId === 'endDate' ? editedColumnId : undefined;
+    const edits = nextVisible.flatMap((row, index) => {
       const original = visibleTasks[index];
-      if (task === original) return [];
+      if (row === original) return [];
+      const task = editedDate && row.fixedStartDate === original.fixedStartDate && row.fixedEndDate === original.fixedEndDate
+        ? completePlanningRange(row, editedDate, businessDays, isCustomWeekend)
+        : row;
       const { startDate, endDate, progress: taskProgress, type, dependencies: _dependencies, ...values } = task;
       const starts = dateKey(original.startDate) !== dateKey(startDate);
       const ends = dateKey(original.endDate) !== dateKey(endDate);
@@ -2735,7 +2767,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
       return reject('Пакетное изменение дат родительских задач недоступно');
     }
     setSimpleGridError('');
-    if (edits.length === 1 && edits[0].task.startDate && edits[0].task.endDate && (editedColumnId === 'duration' || edits[0].kind)) {
+    if (edits.length === 1 && edits[0].task.startDate && edits[0].task.endDate && (editedColumnId === 'duration' || (edits[0].kind && !editedDate))) {
       const { task, original, starts, ends } = edits[0];
       const duration = task.type === 'milestone' ? 0 : getTaskDuration(task.startDate, task.endDate, businessDays, isCustomWeekend);
       const anchor = original.startDate ? 'start' : 'end';
@@ -3135,7 +3167,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                             task={task}
                             initialMonth={dateRange[Math.floor(scrollViewport.chartScrollLeft / dayWidth)] ?? monthStart}
                             weekendPredicate={businessDays ? isCustomWeekend : undefined}
-                            onTasksChange={onTasksChange && !preliminaryParentIds.has(task.id) ? handleTaskChange : undefined}
+                            onDateChange={onTasksChange && !preliminaryParentIds.has(task.id) ? handleUnscheduledDateChange : undefined}
                           />
                         </div>
                       ) : <TaskRow

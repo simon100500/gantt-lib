@@ -1,3 +1,8 @@
+// START_MODULE_CONTRACT
+// PURPOSE: Let users schedule tasks from an open timeline row.
+// INPUTS: Task, project calendar and initial month.
+// OUTPUTS: Selected boundary and updated task for shared range completion.
+// END_MODULE_CONTRACT
 import React, { memo, useState } from 'react';
 import { alignToWorkingDay, parseDateOnly } from '../../core/scheduling/dateMath';
 import { shiftPickerDate } from '../../utils/dateUtils';
@@ -8,11 +13,11 @@ interface UnscheduledTaskDatesProps {
   task: Task;
   initialMonth: Date;
   weekendPredicate?: (date: Date) => boolean;
-  onTasksChange?: (tasks: Task[]) => void;
+  onDateChange?: (task: Task, field: 'startDate' | 'endDate') => void;
 }
 
 export const UnscheduledTaskDates = memo(function UnscheduledTaskDates({
-  task, initialMonth, weekendPredicate, onTasksChange,
+  task, initialMonth, weekendPredicate, onDateChange,
 }: UnscheduledTaskDatesProps) {
   const [open, setOpen] = useState(false);
   const hasDate = !!(task.startDate || task.endDate);
@@ -24,7 +29,7 @@ export const UnscheduledTaskDates = memo(function UnscheduledTaskDates({
   const end = task.endDate ? parseDateOnly(task.endDate).toISOString().slice(0, 10) : undefined;
   const initialDate = initialMonth.toISOString().slice(0, 10);
   return <div className="gantt-unscheduled-task" data-has-anchor={hasDate || undefined}>
-    {onTasksChange && !task.locked ? <CellDatePicker
+    {onDateChange && !task.locked ? <CellDatePicker
       fields={(['startDate', 'endDate'] as const).map(id => ({
         id,
         title: id === 'startDate' ? 'Начало' : 'Окончание',
@@ -44,14 +49,14 @@ export const UnscheduledTaskDates = memo(function UnscheduledTaskDates({
           const aligned = weekendPredicate ? alignToWorkingDay(chosen, isStart ? 1 : -1, weekendPredicate) : chosen;
           const crossesOther = opposite && (isStart ? aligned > parseDateOnly(opposite) : aligned < parseDateOnly(opposite));
           const iso = (crossesOther ? chosen : aligned).toISOString().slice(0, 10);
-          onTasksChange([task.type === 'milestone'
+          onDateChange(task.type === 'milestone'
             ? { ...task, startDate: iso, endDate: iso }
-            : { ...task, [id]: iso }]);
+            : { ...task, [id]: iso }, id);
         },
       }))}
       initialFieldId="startDate"
       triggerLabel="Назначить даты"
-      advanceToEmptyField
+      advanceToEmptyField={task.durationDays === undefined}
       beforeOpen={() => true}
       onClose={() => {}}
       onOpenChange={setOpen}

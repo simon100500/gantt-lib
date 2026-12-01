@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
-// SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; create empty rows before editing their name cells; stage column visibility until explicit application.
+// SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; allow confirming an existing boundary for duration-based completion; create empty rows before editing their name cells; stage column visibility until explicit application.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
 // OUTPUTS: Validated row changes, dependency edits, blank-row insertion, expand/collapse events, grid errors dismissible while scrolled, and visibility updates.
 // DEPENDS: SimpleGridVendor, TaskList visuals (DepChip, DepIcons, TaskList.css), GanttChart task types.
@@ -1057,6 +1057,8 @@ function SimpleGridTaskListInner<TTask extends Task>({
         datePicker: true,
         isDisabled: (task: TTask) => !!task.locked || (!onFixedDateChange && !!getFixedTaskDate(task, id === 'startDate' ? 'start' : 'end')),
         getValue: (task: TTask) => getFixedTaskDate(task, id === 'startDate' ? 'start' : 'end') ?? toISODate(task[id]),
+        commitEqualValue: (task, value) => !!value && task.durationDays !== undefined
+          && !task[id === 'startDate' ? 'endDate' : 'startDate'],
         getDatePickerContext: (task: TTask) => {
           const boundary = id === 'startDate' ? 'start' : 'end';
           const pin = getDatePin(task, boundary, !!renderTaskDateAction?.(task, boundary));
