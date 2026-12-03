@@ -1,34 +1,8 @@
 import React from 'react';
-import { fireEvent, render, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { GanttChart, type Task } from '../components/GanttChart';
-
-vi.mock('../components/ui/DatePicker', () => ({
-  DatePicker: ({
-    value,
-    onChange,
-  }: {
-    value?: string;
-    onChange?: (isoDate: string) => void;
-  }) => (
-    <button
-      type="button"
-      aria-label={`date-${value}`}
-      onClick={() => {
-        if (value === '2026-03-13') onChange?.('2026-03-17');
-        if (value === '2026-03-20') onChange?.('2026-03-24');
-      }}
-    >
-      {value}
-    </button>
-  ),
-}));
-
-vi.mock('../components/ui/Popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
+import { pickTaskDate } from '../../test/taskGrid';
 
 describe('GanttChart taskDateChangeMode', () => {
   it('keeps end date fixed in free mode when start date changes from the task list', () => {
@@ -66,10 +40,7 @@ describe('GanttChart taskDateChangeMode', () => {
     };
 
     const { container } = render(<Harness />);
-    const row = container.querySelector('.gantt-tl-row');
-    expect(row).not.toBeNull();
-
-    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'date-2026-03-13' }));
+    pickTaskDate(container, 'task-1', 'startDate', '2026-03-17');
 
     expect(updates.at(-1)).toEqual([
       expect.objectContaining({
@@ -115,10 +86,7 @@ describe('GanttChart taskDateChangeMode', () => {
     };
 
     const { container } = render(<Harness />);
-    const row = container.querySelector('.gantt-tl-row');
-    expect(row).not.toBeNull();
-
-    fireEvent.click(within(row as HTMLElement).getByRole('button', { name: 'date-2026-03-20' }));
+    pickTaskDate(container, 'task-1', 'endDate', '2026-03-24');
 
     expect(updates.at(-1)).toEqual([
       expect.objectContaining({

@@ -34,6 +34,8 @@ vi.mock('../components/ui/Popover', () => ({
   PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+const builtInColumns = createBuiltInColumns<Task>();
+
 describe('TaskListRow duration editing', () => {
   it('updates the visible end date immediately and saves on confirm', () => {
     const onTasksChange = vi.fn();
@@ -47,6 +49,7 @@ describe('TaskListRow duration editing', () => {
 
     const { container } = render(
       <TaskListRow
+        resolvedColumns={builtInColumns}
         task={task}
         rowIndex={0}
         rowHeight={40}
@@ -87,6 +90,7 @@ describe('TaskListRow duration editing', () => {
 
     render(
       <TaskListRow
+        resolvedColumns={builtInColumns}
         task={task}
         rowIndex={0}
         rowHeight={40}
@@ -118,6 +122,7 @@ describe('TaskListRow duration editing', () => {
 
     render(
       <TaskListRow
+        resolvedColumns={builtInColumns}
         task={task}
         rowIndex={0}
         rowHeight={40}
@@ -188,6 +193,7 @@ describe('TaskListRow duration editing', () => {
 
     render(
       <TaskListRow
+        resolvedColumns={builtInColumns}
         task={successor}
         allTasks={[predecessor, successor]}
         rowIndex={0}
@@ -222,6 +228,7 @@ describe('TaskListRow duration editing', () => {
 
     render(
       <TaskListRow
+        resolvedColumns={builtInColumns}
         task={task}
         allTasks={[predecessor, task]}
         rowIndex={0}
@@ -314,6 +321,7 @@ describe('TaskListRow duration editing', () => {
 
     render(
       <TaskListRow
+        resolvedColumns={builtInColumns}
         task={task}
         allTasks={[predecessor, task]}
         rowIndex={0}
@@ -352,26 +360,34 @@ describe('TaskListRow duration editing', () => {
       progress: 25,
     };
 
-    render(
-      <TaskListRow
-        task={task}
-        allTasks={[predecessor, task]}
-        rowIndex={1}
-        rowHeight={40}
-        taskNumber="2"
-        taskNumberMap={{ pred: '1.1.1', 'task-1': '2' }}
-        selectingPredecessorFor="task-1"
-        activeLinkType="FS"
-        onAddDependency={onAddDependency}
-        onSetSelectingPredecessorFor={() => {}}
-        onRowClick={() => {}}
-        onChipSelect={() => {}}
-      />
-    );
-
-    const input = screen.getByPlaceholderText('Укажите предшественника');
-    fireEvent.change(input, { target: { value: '1.1.1' } });
-    fireEvent.click(screen.getByRole('button', { name: '1.1.1. Подготовка основания' }));
+    const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    try {
+      render(
+        <TaskListRow
+          resolvedColumns={builtInColumns}
+          task={task}
+          allTasks={[predecessor, task]}
+          rowIndex={1}
+          rowHeight={40}
+          taskNumber="2"
+          taskNumberMap={{ pred: '1.1.1', 'task-1': '2' }}
+          selectingPredecessorFor="task-1"
+          dependencyPickMode="predecessor"
+          activeLinkType="FS"
+          onAddDependency={onAddDependency}
+          onSetSelectingPredecessorFor={() => {}}
+          onRowClick={() => {}}
+          onChipSelect={() => {}}
+        />
+      );
+      const input = screen.getByPlaceholderText('Укажите предшественника');
+      fireEvent.change(input, { target: { value: '1.1.1' } });
+      fireEvent.click(screen.getByRole('button', { name: '1.1.1. Подготовка основания' }));
+    } finally {
+      if (scrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', scrollIntoView);
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
 
     expect(onAddDependency).toHaveBeenCalledWith('task-1', 'pred', 'FS');
   });

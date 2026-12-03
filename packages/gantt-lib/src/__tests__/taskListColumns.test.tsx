@@ -1,18 +1,8 @@
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { GanttChart, type Task } from '../components/GanttChart';
 import type { TaskListColumn } from '../components/TaskList/columns/types';
-
-vi.mock('../components/ui/DatePicker', () => ({
-  DatePicker: ({ value }: { value?: string }) => <button type="button">{value}</button>,
-}));
-
-vi.mock('../components/ui/Popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 
 type ExtendedTask = Task & { assignee?: string; status?: string };
 
@@ -23,6 +13,7 @@ const additionalColumns: TaskListColumn<ExtendedTask>[] = [
     header: 'Статус',
     after: 'progress',
     width: 96,
+    editable: true,
     renderCell: ({ task }) => task.status ?? 'new',
     renderEditor: ({ task, updateTask, closeEditor }) => (
       <button type="button" onClick={() => { updateTask({ status: 'done' }); closeEditor(); }}>
@@ -68,6 +59,15 @@ const extendedTasks: ExtendedTask[] = [
   },
 ];
 
+function table(container: HTMLElement) {
+  return container.querySelector<HTMLTableElement>('.gantt-simple-grid table')!;
+}
+
+function columnWidth(container: HTMLElement, id: string) {
+  const header = screen.getByTestId(`sg-colheader-${id}`) as HTMLTableCellElement;
+  return table(container).querySelectorAll<HTMLElement>('col')[header.cellIndex].style.width;
+}
+
 describe('GanttChart additionalColumns', () => {
   it('renders additional columns after the configured built-in anchor', () => {
     const { container } = render(
@@ -82,7 +82,7 @@ describe('GanttChart additionalColumns', () => {
     );
 
     // Verify additional column headers exist
-    const header = container.querySelector('.gantt-tl-header');
+    const header = table(container).tHead;
     expect(header).not.toBeNull();
 
     // Assignee header should be present
@@ -91,7 +91,7 @@ describe('GanttChart additionalColumns', () => {
     expect(screen.getByText('Статус')).toBeTruthy();
 
     // Assignee column should appear after Name column
-    const headerCells = Array.from(header!.querySelectorAll('.gantt-tl-headerCell'));
+    const headerCells = Array.from(header!.querySelectorAll('th'));
     const nameIndex = headerCells.findIndex(cell => cell.textContent?.includes('Имя'));
     const assigneeIndex = headerCells.findIndex(cell => cell.textContent?.includes('Исполнитель'));
     expect(nameIndex).toBeGreaterThanOrEqual(0);
@@ -129,8 +129,7 @@ describe('GanttChart additionalColumns', () => {
     // Custom column header should be present
     expect(screen.getByText('Custom')).toBeTruthy();
 
-    const header = container.querySelector('.gantt-tl-header');
-    const headerCells = Array.from(header!.querySelectorAll('.gantt-tl-headerCell'));
+    const headerCells = Array.from(table(container).tHead!.querySelectorAll('th'));
     const nameIndex = headerCells.findIndex(cell => cell.textContent?.includes('Имя'));
     const customIndex = headerCells.findIndex(cell => cell.textContent?.includes('Custom'));
     expect(customIndex).toBeGreaterThan(nameIndex);
@@ -158,7 +157,7 @@ describe('GanttChart additionalColumns', () => {
     expect(dashCells.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('applies numeric and string widths to matching header and body cells', () => {
+  it('applies custom column widths to the shared header and body columns', () => {
     const { container } = render(
       <GanttChart
         tasks={extendedTasks}
@@ -170,17 +169,8 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    // Find cells by column id data attributes
-    const assigneeHeader = container.querySelector('[data-custom-column-id="assignee"]');
-    expect(assigneeHeader).not.toBeNull();
-    // Numeric width: 140 → should produce inline style with width
-    const assigneeStyle = (assigneeHeader as HTMLElement).style;
-    expect(assigneeStyle.width || assigneeStyle.minWidth || assigneeStyle.flex).toBeTruthy();
-
-    const statusHeader = container.querySelector('[data-custom-column-id="status"]');
-    expect(statusHeader).not.toBeNull();
-    const statusStyle = (statusHeader as HTMLElement).style;
-    expect(statusStyle.width || statusStyle.minWidth || statusStyle.flex).toBeTruthy();
+    expect(columnWidth(container, 'assignee')).toBe('140px');
+    expect(columnWidth(container, 'status')).toBe('96px');
   });
 
   it('keeps base columns visible when additional columns are present', () => {
@@ -218,12 +208,7 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    // The overlay element should have a width that accounts for base + additional columns
-    const overlay = container.querySelector('.gantt-tl-overlay') as HTMLElement;
-    expect(overlay).not.toBeNull();
-    const overlayWidth = overlay.style.getPropertyValue('--tasklist-width');
-    // With additional columns (140 + 96 = 236 extra), total should exceed 660
-    expect(parseInt(overlayWidth)).toBeGreaterThan(660);
+    expect(Number.parseFloat(table(container).style.width)).toBeGreaterThan(660);
   });
 
   it('hides built-in and custom columns with hiddenTaskListColumns', () => {
@@ -244,28 +229,18 @@ describe('GanttChart additionalColumns', () => {
     expect(screen.queryByText('Статус')).toBeTruthy();
 
     expect(container.querySelector('[data-column-id="duration"]')).toBeNull();
-    expect(container.querySelector('[data-custom-column-id="assignee"]')).toBeNull();
-    expect(container.querySelector('[data-custom-column-id="status"]')).not.toBeNull();
+    expect(container.querySelector('[data-column-id="assignee"]')).toBeNull();
+    expect(container.querySelector('[data-column-id="status"]')).not.toBeNull();
   });
 
   it('calculates task list width from visible columns only', () => {
-    const { container } = render(
-      <GanttChart
-        tasks={extendedTasks}
-        showTaskList
-        rowHeight={36}
-        headerHeight={40}
-        taskListWidth={1}
-        additionalColumns={additionalColumns}
-        hiddenTaskListColumns={['duration', 'assignee']}
-      />
-    );
-
-    const overlay = container.querySelector('.gantt-tl-overlay') as HTMLElement;
-    expect(overlay).not.toBeNull();
-
-    const overlayWidth = parseInt(overlay.style.getPropertyValue('--tasklist-width'));
-    expect(overlayWidth).toBe(694);
+    const props = { tasks: extendedTasks, showTaskList: true, taskListWidth: 1, additionalColumns };
+    const { container, rerender } = render(<GanttChart {...props} />);
+    const total = Number.parseFloat(table(container).style.width);
+    const hiddenWidth = Number.parseFloat(columnWidth(container, 'duration')) +
+      Number.parseFloat(columnWidth(container, 'assignee'));
+    rerender(<GanttChart {...props} hiddenTaskListColumns={['duration', 'assignee']} />);
+    expect(Number.parseFloat(table(container).style.width)).toBe(total - hiddenWidth);
   });
 
   it('allows visible columns to shrink below the legacy task list minimum', () => {
@@ -290,17 +265,14 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    const overlay = container.querySelector('.gantt-tl-overlay') as HTMLElement;
-    expect(overlay).not.toBeNull();
-
-    const overlayWidth = parseInt(overlay.style.getPropertyValue('--tasklist-width'));
-    expect(overlayWidth).toBe(200);
+    expect(Number.parseFloat(table(container).style.width)).toBeLessThan(660);
+    expect(columnWidth(container, 'name')).toBe('202px');
   });
 
   it('opens a custom editor and saves a merged task patch through onTasksChange', () => {
     const onTasksChange = vi.fn();
 
-    const { container } = render(
+    render(
       <GanttChart
         tasks={extendedTasks}
         showTaskList
@@ -312,31 +284,10 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    // Find status body cells (using data-custom-column-editing which only exists on row cells, not headers)
-    const statusBodyCells = container.querySelectorAll('[data-custom-column-editing="false"][data-custom-column-id="status"]');
-    expect(statusBodyCells.length).toBeGreaterThanOrEqual(1);
-
-    const statusCell = statusBodyCells[0] as HTMLElement;
-
-    // Before click, no editor should be visible
-    expect(container.querySelector('[data-custom-column-editor="status"]')).toBeNull();
-
-    // Double-click the editable cell to open editor
+    const statusCell = screen.getByTestId('sg-cell-0-status');
+    expect(screen.queryByRole('button', { name: 'edit-t1' })).toBeNull();
     fireEvent.doubleClick(statusCell);
-
-    // Editor wrapper should appear
-    const editorWrapper = container.querySelector('[data-custom-column-editor="status"]');
-    expect(editorWrapper).not.toBeNull();
-
-    // Cell should now have editing="true"
-    expect(statusCell.getAttribute('data-custom-column-editing')).toBe('true');
-
-    // The editor button should be rendered with text "edit-t1"
-    const editButton = screen.queryByText('edit-t1');
-    expect(editButton).not.toBeNull();
-
-    // Click the edit button inside the editor
-    fireEvent.click(editButton!);
+    fireEvent.click(screen.getByRole('button', { name: 'edit-t1' }));
 
     // onTasksChange should have been called exactly once
     expect(onTasksChange).toHaveBeenCalledTimes(1);
@@ -351,8 +302,7 @@ describe('GanttChart additionalColumns', () => {
     expect((patchedTask as ExtendedTask).status).toBe('done');
 
     // Editor should be closed after save
-    expect(container.querySelector('[data-custom-column-editor="status"]')).toBeNull();
-    expect(statusCell.getAttribute('data-custom-column-editing')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'edit-t1' })).toBeNull();
   });
 
   it('applies taskListColumnWidths overrides to built-in and custom columns', () => {
@@ -371,13 +321,8 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    const nameHeader = container.querySelector('[data-column-id="name"]') as HTMLElement;
-    const assigneeHeader = container.querySelector('[data-custom-column-id="assignee"]') as HTMLElement;
-
-    expect(nameHeader.style.width).toBe('280px');
-    expect(nameHeader.style.flex).toContain('280px');
-    expect(assigneeHeader.style.width).toBe('180px');
-    expect(assigneeHeader.style.flex).toContain('180px');
+    expect(columnWidth(container, 'name')).toBe('280px');
+    expect(columnWidth(container, 'assignee')).toBe('180px');
   });
 
   it('updates task list column widths through resize handles', () => {
@@ -395,18 +340,16 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    const nameHeader = container.querySelector('[data-column-id="name"]') as HTMLElement;
-    const resizeHandle = screen.getByTestId('tasklist-resize-handle-name');
-
-    expect(nameHeader.style.width).toBe('200px');
+    const resizeHandle = screen.getByTestId('sg-resize-name');
+    const start = Number.parseFloat(columnWidth(container, 'name'));
 
     fireEvent.mouseDown(resizeHandle, { clientX: 100 });
     fireEvent.mouseMove(window, { clientX: 150 });
     fireEvent.mouseUp(window);
 
-    expect(nameHeader.style.width).toBe('250px');
+    expect(columnWidth(container, 'name')).toBe(`${start + 50}px`);
     expect(onTaskListColumnWidthsChange).toHaveBeenCalled();
-    expect(onTaskListColumnWidthsChange.mock.calls.at(-1)?.[0]).toMatchObject({ name: 250 });
+    expect(onTaskListColumnWidthsChange.mock.calls.at(-1)?.[0]).toMatchObject({ name: start + 50 });
   });
 
   it('updates task list column widths through touch pointer events', () => {
@@ -424,28 +367,21 @@ describe('GanttChart additionalColumns', () => {
       />
     );
 
-    const nameHeader = container.querySelector('[data-column-id="name"]') as HTMLElement;
-    const resizeHandle = screen.getByTestId('tasklist-resize-handle-name');
-    const header = container.querySelector('.gantt-tl-header') as HTMLElement;
-
-    fireEvent.click(header);
-    expect(header.getAttribute('data-column-resize-mode')).toBe('true');
-    fireEvent.pointerDown(document.body);
-    expect(header.getAttribute('data-column-resize-mode')).toBe('false');
-    fireEvent.click(header);
+    const resizeHandle = screen.getByTestId('sg-resize-name');
+    const start = Number.parseFloat(columnWidth(container, 'name'));
 
     const dispatchPointerEvent = (target: EventTarget, type: string, clientX?: number) => {
-      const event = new MouseEvent(type, { bubbles: true, clientX });
-      act(() => {
-        target.dispatchEvent(event);
+      const event = Object.assign(new MouseEvent(type, { bubbles: true, clientX }), {
+        pointerId: 7, pointerType: 'touch',
       });
+      fireEvent(target, event);
     };
 
     dispatchPointerEvent(resizeHandle, 'pointerdown', 100);
     dispatchPointerEvent(window, 'pointermove', 145);
     dispatchPointerEvent(window, 'pointerup');
 
-    expect(nameHeader.style.width).toBe('245px');
-    expect(onTaskListColumnWidthsChange.mock.calls.at(-1)?.[0]).toMatchObject({ name: 245 });
+    expect(columnWidth(container, 'name')).toBe(`${start + 45}px`);
+    expect(onTaskListColumnWidthsChange.mock.calls.at(-1)?.[0]).toMatchObject({ name: start + 45 });
   });
 });

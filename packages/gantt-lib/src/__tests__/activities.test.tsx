@@ -720,11 +720,11 @@ describe('multi-activity rows in GanttChart', () => {
       />
     );
     // floor-1 has overlapping works → 2 lanes → row taller than rowHeight.
-    const tallRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="floor-1"]');
-    expect(tallRow?.className).toContain('gantt-tl-row-activities');
+    const tallRow = container.querySelector('tr[data-gantt-task-row-id="floor-1"]')!;
+    expect(tallRow.hasAttribute('data-gantt-row-tall')).toBe(true);
     // floor-2 works are sequential → normal height, no alignment class.
-    const shortRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="floor-2"]');
-    expect(shortRow?.className).not.toContain('gantt-tl-row-activities');
+    const shortRow = container.querySelector('tr[data-gantt-task-row-id="floor-2"]')!;
+    expect(shortRow.hasAttribute('data-gantt-row-tall')).toBe(false);
   });
 
   it('pulls the whole conveyor when dragging a chained row', () => {

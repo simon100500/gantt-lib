@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GanttChart, type Task } from '../components/GanttChart';
 
 vi.mock('../components/ui/Popover', () => ({
@@ -22,6 +22,12 @@ vi.mock('../components/ui/Calendar', () => ({
 }));
 
 describe('manual dependency linking', () => {
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+  afterEach(() => {
+    if (originalScrollIntoView) Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
+    else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
   it.each([
     ['left', 'left', 'SS', '2026-03-02'],
     ['left', 'right', 'SF', '2026-03-01'],
@@ -78,7 +84,9 @@ describe('manual dependency linking', () => {
       { id: 'succ', name: 'Successor', startDate: '2026-03-10', endDate: '2026-03-12' },
     ];
     const { container } = render(<GanttChart tasks={tasks} showTaskList businessDays={false} onTasksChange={onTasksChange} onScheduleIntent={onScheduleIntent} />);
-    const row = container.querySelectorAll('.gantt-tl-row')[direction === 'predecessor' ? 1 : 0] as HTMLElement;
+    const row = container.querySelector<HTMLElement>(
+      `tr[data-gantt-task-row-id="${direction === 'predecessor' ? 'succ' : 'pred'}"]`
+    )!;
     fireEvent.click(within(row).getByRole('button', { name: 'Добавить связь' }));
     if (direction === 'predecessor') fireEvent.click(screen.getByRole('button', { name: 'Предшественник' }));
     fireEvent.click(screen.getByRole('button', { name: direction === 'predecessor' ? /^1\. Predecessor$/i : /^2\. Successor$/i }));
@@ -137,7 +145,7 @@ describe('manual dependency linking', () => {
       />
     );
 
-    const rows = container.querySelectorAll('.gantt-tl-row');
+    const rows = container.querySelectorAll('tr[data-gantt-task-row-id]');
     expect(rows).toHaveLength(2);
 
     const successorRow = rows[1] as HTMLElement;

@@ -54,7 +54,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 140, clientY: 20 });
@@ -112,7 +112,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       toJSON: () => ({}),
     });
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 120, button: 0 });
     fireEvent.mouseMove(window, { clientX: 100, clientY: 160 });
@@ -145,7 +145,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 140, clientY: 120 });
@@ -171,7 +171,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 140, clientY: 20 });
@@ -212,7 +212,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 140, clientY: 20 });
@@ -253,7 +253,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 100, clientY: 100 });
@@ -279,7 +279,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 140, clientY: 60 });
@@ -315,7 +315,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
     const handle = item.querySelector('.gantt-resourceTimeline-resizeHandleEnd') as HTMLElement;
     expect(item.querySelector('.gantt-resourceTimeline-itemDurationChip')).toHaveTextContent('3');
 
@@ -381,7 +381,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('One day').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
     const handle = item.querySelector('.gantt-resourceTimeline-resizeHandleEnd') as HTMLElement;
     expect(item).toHaveClass('gantt-resourceTimeline-itemMoveOnly');
 
@@ -495,7 +495,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
     const handle = item.querySelector('.gantt-resourceTimeline-resizeHandleStart') as HTMLElement;
 
     fireEvent.mouseDown(handle, { clientX: 80, clientY: 20, button: 0 });
@@ -555,7 +555,7 @@ describe('ResourceTimelineChart drag interactions', () => {
       />
     );
 
-    const item = screen.getByText('Discovery').closest('[data-resource-item-id="item-1"]') as HTMLElement;
+    const item = document.querySelector('[data-resource-item-id="item-1"]') as HTMLElement;
 
     fireEvent.mouseDown(item, { clientX: 100, clientY: 20, button: 0 });
     fireEvent.mouseMove(window, { clientX: 140, clientY: 20 });

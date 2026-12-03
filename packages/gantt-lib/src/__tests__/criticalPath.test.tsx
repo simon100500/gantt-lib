@@ -108,9 +108,9 @@ describe('GanttChart criticalPathMode', () => {
     expect(getRow(container, 'B')).not.toBeNull();
     expect(getRow(container, 'D')).toBeNull();
 
-    const body = container.querySelector('.gantt-tl-body') as HTMLElement | null;
-    expect(body).not.toBeNull();
-    expect(body!.style.height).toBe('108px');
+    const listRows = Array.from(container.querySelectorAll<HTMLElement>('tr[data-gantt-task-row-id]'));
+    expect(listRows.map(row => row.getAttribute('data-gantt-task-row-id'))).toEqual(['P', 'A', 'B']);
+    expect(listRows.reduce((height, row) => height + Number.parseFloat(row.style.height), 0)).toBe(108);
   });
 
   it('hide mode removes dependency arrows touching hidden non-critical tasks', () => {
@@ -142,8 +142,8 @@ describe('GanttChart criticalPathMode', () => {
 
     const gridRowA = container.querySelector('.gantt-tr-row[data-gantt-task-row-id="A"]');
     expect(gridRowA?.classList.contains('gantt-tr-row-filter-match')).toBe(true);
-    const listRowA = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="A"]');
-    expect(listRowA?.classList.contains('gantt-tl-row-filter-match')).toBe(true);
+    const listRowA = container.querySelector('tr[data-gantt-task-row-id="A"]')!;
+    expect(listRowA.hasAttribute('data-gantt-row-filter-match')).toBe(true);
 
     const gridRowD = container.querySelector('.gantt-tr-row[data-gantt-task-row-id="D"]');
     expect(gridRowD?.classList.contains('gantt-tr-row-filter-match')).toBe(false);
@@ -161,8 +161,8 @@ describe('GanttChart criticalPathMode', () => {
 
     const gridRowA = container.querySelector('.gantt-tr-row[data-gantt-task-row-id="A"]');
     expect(gridRowA?.classList.contains('gantt-tr-row-filter-match')).toBe(false);
-    const listRowA = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="A"]');
-    expect(listRowA?.classList.contains('gantt-tl-row-filter-match')).toBe(false);
+    const listRowA = container.querySelector('tr[data-gantt-task-row-id="A"]')!;
+    expect(listRowA.hasAttribute('data-gantt-row-filter-match')).toBe(false);
   });
 
   it('hide mode removes arrows going UP from a lower critical task to a hidden non-critical task above', () => {

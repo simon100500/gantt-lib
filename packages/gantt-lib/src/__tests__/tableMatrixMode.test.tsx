@@ -208,10 +208,12 @@ describe('table-matrix mode', () => {
       />
     );
 
-    const taskListBody = container.querySelector('.gantt-tl-body') as HTMLDivElement | null;
+    const taskListTail = container.querySelector<HTMLElement>('.gantt-simple-grid-tail')!;
+    const taskListRow = container.querySelector<HTMLElement>('tr[data-gantt-task-row-id]')!;
     const matrixBody = container.querySelector('.gantt-mx-body') as HTMLDivElement | null;
 
-    expect(taskListBody?.style.minHeight).toBe('267px');
+    expect(taskListRow.style.height).toBe('36px');
+    expect(taskListTail.style.minHeight).toContain('267px - 36px');
     expect(matrixBody?.style.minHeight).toBe('267px');
   });
 
@@ -404,11 +406,11 @@ describe('table-matrix mode', () => {
       />
     );
 
-    const taskListParentRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="parent"]');
+    const taskListParentRow = container.querySelector('tr[data-gantt-task-row-id="parent"]')!;
     const matrixParentRow = container.querySelector('.gantt-mx-row[data-gantt-task-row-id="parent"]');
 
-    expect(taskListParentRow?.classList.contains('gantt-tl-row-parent')).toBe(true);
-    expect(taskListParentRow?.classList.contains('gantt-tl-row-level-0')).toBe(true);
+    expect(taskListParentRow.hasAttribute('data-gantt-row-parent')).toBe(true);
+    expect(container.querySelector('tr[data-gantt-task-row-id="child"]')).toBeNull();
     expect(matrixParentRow?.classList.contains('gantt-mx-row-parent')).toBe(true);
     expect(matrixParentRow?.classList.contains('gantt-mx-row-level-0')).toBe(true);
     expect(container.querySelector('.gantt-mx-row[data-gantt-task-row-id="child"]')).toBeNull();

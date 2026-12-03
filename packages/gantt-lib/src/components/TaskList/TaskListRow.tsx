@@ -1799,9 +1799,13 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(
         onChange: onFixedDateChange ? update => onFixedDateChange([update]) : undefined,
       });
       const footer = datePickerFooter(pin.disableDuration);
+      const value = boundary === 'end' && editingDuration && !pin.fixedDateEdit &&
+        normalizedTask.startDate && normalizedTask.endDate
+        ? getEndDate(normalizedTask.startDate, durationValue)
+        : pin.value;
       return (
         <TaskPicker
-          value={pin.value}
+          value={value}
           format="dd.MM.yy"
           portal
           isWeekend={weekendPredicate}
@@ -2116,11 +2120,6 @@ export const TaskListRow: React.FC<TaskListRowProps> = React.memo(
       selectedChip != null && selectedChip.predecessorId === task.id;
     const isSelectedDependencyOwner =
       selectedChip != null && selectedChip.successorId === task.id;
-
-    const startDateISO = toISODate(normalizedTask.startDate);
-    const endDateISO = editingDuration && normalizedTask.startDate && normalizedTask.endDate
-      ? getEndDate(normalizedTask.startDate, durationValue)
-      : toISODate(normalizedTask.endDate);
 
     // --- Built-in cell JSX (referenced from resolvedColumns.map) ---
     const selectionCell = (

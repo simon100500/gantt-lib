@@ -1,32 +1,12 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GanttChart, type Task } from '../components/GanttChart';
+import { pickTaskDate } from '../../test/taskGrid';
 import type { ScaleTaskSubtreeResult } from '../core/scheduling';
 import { getTaskDuration } from '../core/scheduling';
-
-vi.mock('../components/ui/DatePicker', () => ({
-  DatePicker: ({ value, onChange }: { value?: string; onChange?: (isoDate: string) => void }) => (
-    <button
-      type="button"
-      aria-label={`date-${value}`}
-      onClick={() => {
-        // Parent end edit: Fri 2026-03-20 -> Tue 2026-03-24.
-        if (value === '2026-03-20') onChange?.('2026-03-24');
-      }}
-    >
-      {value}
-    </button>
-  ),
-}));
-
-vi.mock('../components/ui/Popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 
 const DAY_WIDTH = 40;
 
@@ -354,8 +334,7 @@ describe('GanttChart parent subtree scaling (parent bar resize)', () => {
       <Harness initialTasks={makeBusinessDayParentChain()} mode="preserve-duration" updates={updates} />
     );
 
-    const parentRow = container.querySelector('.gantt-tl-row') as HTMLElement;
-    fireEvent.click(within(parentRow).getByRole('button', { name: 'date-2026-03-20' }));
+    pickTaskDate(container, 'P', 'endDate', '2026-03-24');
 
     const batch = updates.at(-1)!;
     const byId = new Map(batch.map((t) => [t.id, t]));
@@ -378,8 +357,7 @@ describe('GanttChart parent subtree scaling (parent bar resize)', () => {
       <Harness initialTasks={makeBusinessDayParentChain()} mode="free" updates={updates} />
     );
 
-    const parentRow = container.querySelector('.gantt-tl-row') as HTMLElement;
-    fireEvent.click(within(parentRow).getByRole('button', { name: 'date-2026-03-20' }));
+    pickTaskDate(container, 'P', 'endDate', '2026-03-24');
 
     const batch = updates.at(-1)!;
     const byId = new Map(batch.map((t) => [t.id, t]));

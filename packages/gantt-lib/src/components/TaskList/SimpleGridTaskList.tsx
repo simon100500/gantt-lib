@@ -329,8 +329,12 @@ function SimpleGridTaskListInner<TTask extends Task>({
       return 'var(--gantt-plan-fact-parent-row-background, rgba(148, 163, 184, 0.22))';
     }
     if (selectingPredecessorFor != null) return 'rgba(59, 130, 246, 0.04)';
+    const parent = task.parentId ? byId.get(task.parentId) : undefined;
+    if (parent?.composite && parent.color) {
+      return `color-mix(in srgb, ${parent.color} 9%, var(--gantt-cell-background, #fff))`;
+    }
     return undefined;
-  }, [selectedChip, highlightedTaskIds, selectedTaskId, fillParentRows, parents, selectingPredecessorFor]);
+  }, [selectedChip, highlightedTaskIds, selectedTaskId, fillParentRows, parents, selectingPredecessorFor, byId]);
   const rowHeaderLabel = useCallback((task: Task) => (
     <span
       data-sg-row-drag-handle={canReorder ? '' : undefined}
