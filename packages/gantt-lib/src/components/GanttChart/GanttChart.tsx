@@ -102,6 +102,8 @@ import './GanttChart.css';
 
 const SCROLL_TO_ROW_CONTEXT_ROWS = 2;
 const TASK_ROW_OVERSCAN = 8;
+const MemoizedTimeScaleHeader = React.memo(TimeScaleHeader);
+const EMPTY_CRITICAL_TASK_IDS = new Set<string>();
 // Скролл пишется в состояние не по пикселю, а «бакетами»: перерисовка графика
 // (и окно рендера) обновляются раз в N px, а не на каждом кадре панорамирования.
 // Запас перерисовки строк/колонок перекрывает величину бакета с лихвой.
@@ -1090,6 +1092,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     setDependencyLineMenu(null);
   }, [dependencyLineMenu, onTasksChange, tasks]);
   const [activeTimelineTooltip, setActiveTimelineTooltip] = useState<{ label: string; left: number; color: string } | null>(null);
+  const clearTimelineTooltip = useCallback(() => setActiveTimelineTooltip(null), []);
 
   // Hierarchy state: collapsed parent IDs (uncontrolled mode - internal state)
   const [internalCollapsedParentIds, setInternalCollapsedParentIds] = useState<Set<string>>(new Set());
@@ -1177,7 +1180,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
 
   // Critical path task ids (leaves via CPM + parents lifted up the chain).
   const criticalTaskIds = useMemo(() => {
-    if (!criticalPathMode) return new Set<string>();
+    if (!criticalPathMode) return EMPTY_CRITICAL_TASK_IDS;
     const leafCritical = computeCriticalPath(previewNormalizedTasks, {
       businessDays,
       weekendPredicate: isCustomWeekend,
@@ -1185,10 +1188,14 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     return extendCriticalIdsToParents(leafCritical, previewNormalizedTasks);
   }, [criticalPathMode, previewNormalizedTasks, businessDays, isCustomWeekend]);
 
-  // When baseline is visible, expand the visible range to include baseline dates too.
-  const dateRangeTasks = useMemo(() => {
+  const explicitDays = useMemo(
+    () => explicitDateRange && getDateRangeDays(explicitDateRange),
+    [explicitDateRange]
+  );
+  const dateRange = useMemo(() => {
+    if (explicitDays?.length) return explicitDays;
     if (isPlanFactMode) {
-      return getPlanFactRangeTasks(normalizedTasks);
+      return getFullMonthDays(getPlanFactRangeTasks(normalizedTasks));
     }
 
     const rangeTasks: Array<{ startDate: string | Date; endDate: string | Date }> = [];
@@ -1212,20 +1219,8 @@ function TaskGanttChartInner<TTask extends Task = Task>(
         rangeTasks.push({ startDate: activity.startDate, endDate: activity.endDate });
       }
     }
-    return rangeTasks;
-  }, [isPlanFactMode, normalizedTasks, showBaseline]);
-
-  // Calculate multi-month date range from normalized tasks
-  const dateRange = useMemo(
-    () => {
-      if (!isPlanFactMode && explicitDateRange) {
-        const exactDays = getDateRangeDays(explicitDateRange);
-        if (exactDays.length > 0) return exactDays;
-      }
-      return isPlanFactMode ? getFullMonthDays(dateRangeTasks) : getMultiMonthDays(dateRangeTasks);
-    },
-    [dateRangeTasks, explicitDateRange, isPlanFactMode]
-  );
+    return getMultiMonthDays(rangeTasks);
+  }, [explicitDays, isPlanFactMode, normalizedTasks, showBaseline]);
 
   // Track dependency validation results
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
@@ -2983,7 +2978,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                   className="gantt-stickyHeader"
                   style={{ width: `${renderGridWidth}px`, height: `${timelineHeaderHeight}px` }}
                 >
-                  <TimeScaleHeader
+                  <MemoizedTimeScaleHeader
                     days={dateRange}
                     dayWidth={dayWidth}
                     headerHeight={headerHeight}
@@ -2991,7 +2986,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                     isCustomWeekend={isCustomWeekend}
                     timelineMarkers={visibleTimelineMarkers}
                     onTimelineHover={setActiveTimelineTooltip}
-                    onTimelineHoverEnd={() => setActiveTimelineTooltip(null)}
+                    onTimelineHoverEnd={clearTimelineTooltip}
                   />
                   {activeTimelineTooltip && (
                     <div className="gantt-timelineTooltipLayer" aria-hidden="true">
