@@ -924,6 +924,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
   const onSubtreeScaleResult = !isTableMatrixMode && !isPlanFactMode ? props.onSubtreeScaleResult : undefined;
   const viewMode = !isTableMatrixMode && !isPlanFactMode ? props.viewMode ?? 'day' : 'day';
   const explicitDateRange = props.mode === undefined || props.mode === 'gantt' ? props.dateRange : undefined;
+  const hasExplicitDateRange = !!explicitDateRange;
   const customDays = !isTableMatrixMode ? props.customDays : undefined;
   const isWeekend = !isTableMatrixMode ? props.isWeekend : undefined;
   const businessDays = !isTableMatrixMode ? props.businessDays ?? true : true;
@@ -1188,10 +1189,15 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     return extendCriticalIdsToParents(leafCritical, previewNormalizedTasks);
   }, [criticalPathMode, previewNormalizedTasks, businessDays, isCustomWeekend]);
 
-  const explicitDays = useMemo(
-    () => explicitDateRange && getDateRangeDays(explicitDateRange),
-    [explicitDateRange]
-  );
+  const explicitStartValue = explicitDateRange?.start?.valueOf();
+  const explicitEndValue = explicitDateRange?.end?.valueOf();
+  const explicitDays = useMemo(() => {
+    if (explicitStartValue === undefined || explicitEndValue === undefined) return undefined;
+    return getDateRangeDays({
+      start: typeof explicitStartValue === 'number' ? new Date(explicitStartValue) : explicitStartValue,
+      end: typeof explicitEndValue === 'number' ? new Date(explicitEndValue) : explicitEndValue,
+    });
+  }, [explicitStartValue, explicitEndValue]);
   const dateRange = useMemo(() => {
     if (explicitDays?.length) return explicitDays;
     if (isPlanFactMode) {
@@ -1277,11 +1283,11 @@ function TaskGanttChartInner<TTask extends Task = Task>(
       return new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
     }
     const firstDay = dateRange[0];
-    if (explicitDateRange && !isPlanFactMode) {
+    if (hasExplicitDateRange && !isPlanFactMode) {
       return new Date(firstDay);
     }
     return new Date(Date.UTC(firstDay.getUTCFullYear(), firstDay.getUTCMonth(), 1));
-  }, [dateRange, explicitDateRange, isPlanFactMode]);
+  }, [dateRange, hasExplicitDateRange, isPlanFactMode]);
 
   // Works packed into sub-lanes of one row: the row must grow to fit the busiest day.
   const activityLaneCounts = useMemo(() => {
@@ -1947,6 +1953,10 @@ function TaskGanttChartInner<TTask extends Task = Task>(
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [businessDays, dependencyCreationDrag !== null, getDependencyPortPoint, getVisualDependencyType, handleTaskChange, isCustomWeekend, normalizedTasks]);
+
+  const handleDeleteViaBatch = useCallback((taskId: string) => {
+    onDeleteTasks?.([taskId]);
+  }, [onDeleteTasks]);
 
   /**
    * Handle task deletion: collect all changed tasks (with cleaned dependencies),
@@ -2883,7 +2893,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             enableAddTask={enableAddTask}
             addTaskLabel={addTaskLabel}
             onInsertAfter={onInsertAfter as ((taskId: string, task: Task) => void) | undefined}
-            onDelete={onDelete ? handleDelete : onDeleteTasks ? taskId => onDeleteTasks([taskId]) : undefined}
+            onDelete={onDelete ? handleDelete : onDeleteTasks ? handleDeleteViaBatch : undefined}
             onDeleteTasks={onDeleteTasks}
             onPromote={onPromoteTask ?? (onTasksChange ? handlePromoteTask : undefined)}
             onDemote={onDemoteTask ?? (onTasksChange ? handleDemoteTask : undefined)}
@@ -3006,7 +3016,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                 {/* Task area */}
                 <div
                   ref={taskAreaRef}
-                  className={`gantt-taskArea${explicitDateRange && !isPlanFactMode ? ' gantt-taskArea-clipped' : ''}`}
+                  className={`gantt-taskArea${hasExplicitDateRange && !isPlanFactMode ? ' gantt-taskArea-clipped' : ''}`}
                   style={{
                     position: 'relative',
                     width: `${renderGridWidth}px`,
