@@ -522,6 +522,7 @@ describe('ResourceTimelineChart', () => {
     const { container } = render(
       <ResourceTimelineChart
         mode="resource-planner"
+        resourceItemTooltipLines={2}
         resources={[{
           id: 'crew',
           name: 'Crew',

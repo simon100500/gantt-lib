@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { parseUTCDate, getMonthDays, getDayOffset, isToday, isWeekend, getMultiMonthDays, getDateRangeDays, getMonthSpans, normalizeTaskDates, getWeekStartDays, getWeekSpans, createCustomDayPredicate, getBusinessDaysCount, addBusinessDays, type CustomDayConfig } from '../utils/dateUtils';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { parseUTCDate, getMonthDays, getDayOffset, isToday, isWeekend, getMultiMonthDays, getDateRangeDays, getMonthSpans, normalizeTaskDates, getWeekBlocks, getWeekSpans, createCustomDayPredicate, getBusinessDaysCount, addBusinessDays, type CustomDayConfig } from '../utils/dateUtils';
 
 describe('parseUTCDate', () => {
   it('should parse ISO date string as UTC', () => {
@@ -110,28 +110,29 @@ describe('getDayOffset', () => {
 });
 
 describe('isToday', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 2, 10, 23, 30));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('should return true for today', () => {
-    const today = new Date();
-    expect(isToday(today)).toBe(true);
+    expect(isToday(new Date('2026-03-10'))).toBe(true);
   });
 
   it('should return false for yesterday', () => {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    expect(isToday(yesterday)).toBe(false);
+    expect(isToday(new Date('2026-03-09'))).toBe(false);
   });
 
   it('should return false for tomorrow', () => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    expect(isToday(tomorrow)).toBe(false);
+    expect(isToday(new Date('2026-03-11'))).toBe(false);
   });
 
   it('should use UTC comparison for date equality', () => {
-    const utcToday = new Date();
-    // Create a date at different local time but same UTC day
-    const testDate = new Date(utcToday.toISOString().split('T')[0]);
-    expect(isToday(testDate)).toBe(true);
+    expect(isToday(new Date('2026-03-11T00:30:00+02:00'))).toBe(true);
   });
 });
 
@@ -171,15 +172,14 @@ describe('getMultiMonthDays', () => {
     expect(result.length).toBeLessThanOrEqual(31);
   });
 
-  it('should expand single month task to full month', () => {
+  it('should include the task month and two padding months', () => {
     const tasks = [
       { startDate: '2024-03-15', endDate: '2024-03-20' }
     ];
     const result = getMultiMonthDays(tasks);
-    expect(result.length).toBe(31); // March has 31 days
-    expect(result[0].getUTCDate()).toBe(1);
-    expect(result[0].getUTCMonth()).toBe(2); // March (0-indexed)
-    expect(result[30].getUTCDate()).toBe(31);
+    expect(result).toHaveLength(92);
+    expect(result[0]).toEqual(new Date('2024-03-01'));
+    expect(result.at(-1)).toEqual(new Date('2024-05-31'));
   });
 
   it('should expand multi-month task to full months', () => {
@@ -187,12 +187,9 @@ describe('getMultiMonthDays', () => {
       { startDate: '2024-03-25', endDate: '2024-05-05' }
     ];
     const result = getMultiMonthDays(tasks);
-    // Should include full March (31) + April (30) + full May (31) = 92 days
-    expect(result.length).toBe(92);
-    expect(result[0].getUTCDate()).toBe(1); // March 1
-    expect(result[0].getUTCMonth()).toBe(2); // March
-    expect(result[91].getUTCDate()).toBe(31); // May 31
-    expect(result[91].getUTCMonth()).toBe(4); // May
+    expect(result).toHaveLength(153);
+    expect(result[0]).toEqual(new Date('2024-03-01'));
+    expect(result.at(-1)).toEqual(new Date('2024-07-31'));
   });
 
   it('should handle multiple tasks across different months', () => {
@@ -201,10 +198,9 @@ describe('getMultiMonthDays', () => {
       { startDate: '2024-04-20', endDate: '2024-04-25' }
     ];
     const result = getMultiMonthDays(tasks);
-    // Should include Feb (29 in 2024) + March (31) + April (30) = 90 days
-    expect(result.length).toBe(90);
-    expect(result[0].getUTCMonth()).toBe(1); // February
-    expect(result[result.length - 1].getUTCMonth()).toBe(3); // April
+    expect(result).toHaveLength(151);
+    expect(result[0]).toEqual(new Date('2024-02-01'));
+    expect(result.at(-1)).toEqual(new Date('2024-06-30'));
   });
 
   it('should handle tasks across year boundary', () => {
@@ -212,12 +208,9 @@ describe('getMultiMonthDays', () => {
       { startDate: '2024-12-25', endDate: '2025-01-05' }
     ];
     const result = getMultiMonthDays(tasks);
-    // Should include full Dec 2024 (31) + full Jan 2025 (31) = 62 days
-    expect(result.length).toBe(62);
-    expect(result[0].getUTCFullYear()).toBe(2024);
-    expect(result[0].getUTCMonth()).toBe(11); // December
-    expect(result[61].getUTCFullYear()).toBe(2025);
-    expect(result[61].getUTCMonth()).toBe(0); // January
+    expect(result).toHaveLength(121);
+    expect(result[0]).toEqual(new Date('2024-12-01'));
+    expect(result.at(-1)).toEqual(new Date('2025-03-31'));
   });
 
   it('should use UTC-only date arithmetic', () => {
@@ -382,50 +375,39 @@ describe('normalizeTaskDates', () => {
   });
 });
 
-describe('getWeekStartDays', () => {
+describe('getWeekBlocks', () => {
   it('should return empty array for empty input', () => {
-    expect(getWeekStartDays([])).toEqual([]);
+    expect(getWeekBlocks([])).toEqual([]);
   });
 
   it('should return first day for 7-day range', () => {
     const days = Array.from({ length: 7 }, (_, i) =>
       new Date(Date.UTC(2026, 2, 1 + i))
     );
-    const result = getWeekStartDays(days);
-    expect(result).toHaveLength(1);
-    expect(result[0].getUTCDate()).toBe(1);
+    expect(getWeekBlocks(days)).toEqual([{ startDate: days[0], days: 7 }]);
   });
 
   it('should return two week starts for 14-day range', () => {
     const days = Array.from({ length: 14 }, (_, i) =>
       new Date(Date.UTC(2026, 2, 1 + i))
     );
-    const result = getWeekStartDays(days);
-    expect(result).toHaveLength(2);
-    expect(result[0].getUTCDate()).toBe(1);
-    expect(result[1].getUTCDate()).toBe(8);
+    expect(getWeekBlocks(days)).toEqual([{ startDate: days[0], days: 7 }, { startDate: days[7], days: 7 }]);
   });
 
   it('should include partial last week', () => {
     const days = Array.from({ length: 10 }, (_, i) =>
       new Date(Date.UTC(2026, 2, 1 + i))
     );
-    const result = getWeekStartDays(days);
-    expect(result).toHaveLength(2);
-    expect(result[1].getUTCDate()).toBe(8);
+    expect(getWeekBlocks(days)).toEqual([{ startDate: days[0], days: 7 }, { startDate: days[7], days: 3 }]);
   });
 
   it('should return 5 week starts for 31-day March', () => {
     const days = Array.from({ length: 31 }, (_, i) =>
       new Date(Date.UTC(2026, 2, 1 + i))
     );
-    const result = getWeekStartDays(days);
-    expect(result).toHaveLength(5);
-    expect(result[0].getUTCDate()).toBe(1);
-    expect(result[1].getUTCDate()).toBe(8);
-    expect(result[2].getUTCDate()).toBe(15);
-    expect(result[3].getUTCDate()).toBe(22);
-    expect(result[4].getUTCDate()).toBe(29);
+    const result = getWeekBlocks(days);
+    expect(result.map(block => block.startDate.getUTCDate())).toEqual([1, 8, 15, 22, 29]);
+    expect(result.map(block => block.days)).toEqual([7, 7, 7, 7, 3]);
   });
 });
 
@@ -442,7 +424,7 @@ describe('getWeekSpans', () => {
     expect(result).toHaveLength(1);
     expect(result[0].month.getUTCMonth()).toBe(2); // March
     expect(result[0].month.getUTCDate()).toBe(1);
-    expect(result[0].weeks).toBe(5); // days[0,7,14,21,28]
+    expect(result[0].days).toBe(31);
     expect(result[0].startIndex).toBe(0);
   });
 
@@ -452,13 +434,11 @@ describe('getWeekSpans', () => {
     const days = [...march, ...april];
     const result = getWeekSpans(days);
     expect(result).toHaveLength(2);
-    // March span: week columns 0-4 (days[0,7,14,21,28] all start in March)
     expect(result[0].month.getUTCMonth()).toBe(2);
-    expect(result[0].weeks).toBe(5);
+    expect(result[0].days).toBe(31);
     expect(result[0].startIndex).toBe(0);
-    // April span: week columns 5-8 (days[35,42,49,56] all start in April)
     expect(result[1].month.getUTCMonth()).toBe(3);
-    expect(result[1].weeks).toBe(4);
+    expect(result[1].days).toBe(30);
     expect(result[1].startIndex).toBe(5);
   });
 
@@ -470,10 +450,10 @@ describe('getWeekSpans', () => {
     expect(result).toHaveLength(2);
     expect(result[0].month.getUTCFullYear()).toBe(2026);
     expect(result[0].month.getUTCMonth()).toBe(11); // December
-    expect(result[0].weeks).toBe(5);
+    expect(result[0].days).toBe(31);
     expect(result[1].month.getUTCFullYear()).toBe(2027);
     expect(result[1].month.getUTCMonth()).toBe(0); // January
-    expect(result[1].weeks).toBe(4);
+    expect(result[1].days).toBe(31);
   });
 
   it('should handle partial first block (less than 7 days)', () => {
@@ -482,7 +462,7 @@ describe('getWeekSpans', () => {
     );
     const result = getWeekSpans(days);
     expect(result).toHaveLength(1);
-    expect(result[0].weeks).toBe(1);
+    expect(result[0].days).toBe(5);
     expect(result[0].startIndex).toBe(0);
   });
 });

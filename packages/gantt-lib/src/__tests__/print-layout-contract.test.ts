@@ -8,9 +8,10 @@
 // END_MODULE_CONTRACT
 //
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const stylesheet = readFileSync(new URL('../components/GanttChart/GanttChart.css', import.meta.url), 'utf8');
+const stylesheet = readFileSync(resolve(process.cwd(), 'src/components/GanttChart/GanttChart.css'), 'utf8');
 
 describe('GanttChart print layout', () => {
   it('keeps exact-range task-area geometry measurable in print', () => {

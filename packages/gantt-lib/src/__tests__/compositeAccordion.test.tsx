@@ -76,8 +76,9 @@ describe('composite Gantt accordion', () => {
     expect(rows()[1].querySelector('.gantt-tr-externalDuration')?.textContent).toBe('3 д');
     expect(rows()[1].querySelector('.gantt-tr-taskDuration')).toBeNull();
     expect((rows()[3].parentElement as HTMLElement).style.top).toBe('84px');
-    const tableDoor = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="doors"]');
-    expect((tableDoor?.parentElement as HTMLElement).style.top).toBe('84px');
+    const tableRows = Array.from(container.querySelectorAll<HTMLElement>('tr[data-gantt-task-row-id]'));
+    expect(tableRows.map(row => row.getAttribute('data-gantt-task-row-id'))).toEqual(['floor-work', 'floor-1', 'floor-2', 'doors']);
+    expect(tableRows.slice(0, 3).reduce((top, row) => top + Number.parseFloat(row.style.height), 0)).toBe(84);
     expect((rows()[1] as HTMLElement).style.height).toBe('22px');
 
     const expandedBar = rows()[0].querySelector('[data-taskbar]')!;
@@ -86,7 +87,7 @@ describe('composite Gantt accordion', () => {
     fireEvent.click(expandedBar, { clientX: 200, clientY: 20 });
     expect(rows()).toHaveLength(2);
 
-    const tableToggle = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="floor-work"] .gantt-tl-compositeToggle')!;
+    const tableToggle = container.querySelector('tr[data-gantt-task-row-id="floor-work"] .gantt-tl-compositeToggle')!;
     expect(tableToggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(tableToggle);
     expect(rows()).toHaveLength(4);
@@ -105,11 +106,12 @@ describe('composite Gantt accordion', () => {
       <GanttChart tasks={coloredTasks} showTaskList dayWidth={32} rowHeight={40} containerHeight={400} />
     );
 
-    fireEvent.click(container.querySelector('.gantt-tl-row[data-gantt-task-row-id="group"] .gantt-tl-compositeToggle')!);
+    fireEvent.click(container.querySelector('tr[data-gantt-task-row-id="group"] .gantt-tl-compositeToggle')!);
 
-    const tableChild = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="child"]') as HTMLElement;
+    const tableChild = container.querySelector<HTMLElement>('tr[data-gantt-task-row-id="child"]')!;
     const chartChild = container.querySelector('.gantt-tr-row[data-gantt-task-row-id="child"]') as HTMLElement;
-    expect(tableChild.style.getPropertyValue('--gantt-tl-composite-detail-color')).toBe('#0891b2');
+    const childName = tableChild.querySelector<HTMLElement>('[data-testid$="-name"]')!;
+    expect(childName.style.background).toContain('#0891b2');
     expect(chartChild.style.getPropertyValue('--gantt-tr-composite-detail-color')).toBe('#0891b2');
 
     fireEvent.mouseOver(chartChild);

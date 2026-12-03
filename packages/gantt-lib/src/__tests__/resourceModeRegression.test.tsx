@@ -49,7 +49,7 @@ describe('GanttChart mode boundary', () => {
 
     expect(container.querySelector('.gantt-resourceTimeline')).toBeTruthy();
     expect(screen.getByText('Resource Alpha')).toBeInTheDocument();
-    expect(screen.getByText('Assignment Alpha')).toBeInTheDocument();
+    expect(container.querySelector('[data-resource-item-id="item-1"]')).toHaveTextContent('Assignment Alpha');
     expect(container.querySelector('.gantt-tl-overlay')).toBeNull();
     expect(container.querySelector('.gantt-tl-table')).toBeNull();
     expect(container.querySelector('.gantt-dependencies-svg')).toBeNull();

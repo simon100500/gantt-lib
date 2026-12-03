@@ -1,17 +1,8 @@
 import React from 'react';
 import { fireEvent, render, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { GanttChart, type Task } from '../components/GanttChart';
-
-vi.mock('../components/ui/Popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
-
-vi.mock('../components/ui/Calendar', () => ({
-  Calendar: () => <div data-testid="calendar" />,
-}));
+import { openTaskCalendar, taskCell } from '../../test/taskGrid';
 
 describe('GanttChart real DatePicker targeting', () => {
   it('keeps the +1 popup shift bound to the current row', () => {
@@ -54,20 +45,11 @@ describe('GanttChart real DatePicker targeting', () => {
 
     const { container } = render(<Harness />);
 
-    const rows = container.querySelectorAll('.gantt-tl-row');
-    expect(rows).toHaveLength(2);
+    const calendar = openTaskCalendar(container, 'task-1', 'startDate');
+    fireEvent.click(within(calendar).getByRole('button', { name: '+1' }));
 
-    const firstStartDateCell = (rows[0] as HTMLElement).querySelectorAll('.gantt-tl-cell-date')[0] as HTMLElement;
-    const secondStartDateCell = (rows[1] as HTMLElement).querySelectorAll('.gantt-tl-cell-date')[0] as HTMLElement;
-
-    const firstPlusOneButton = within(firstStartDateCell).getByRole('button', { name: '+1' });
-    fireEvent.mouseDown(firstPlusOneButton);
-    fireEvent.click(firstPlusOneButton);
-
-    const rerenderedSecondStartDateCell = (rerenderedRows[1] as HTMLElement).querySelectorAll('.gantt-tl-cell-date')[0] as HTMLElement;
-
-    const triggerValues = Array.from(container.querySelectorAll('.gantt-datepicker-trigger')).map(
-      (button) => button.textContent?.trim()
+    const triggerValues = ['task-1', 'task-2'].flatMap(id =>
+      (['startDate', 'endDate'] as const).map(column => taskCell(container, id, column).textContent?.trim())
     );
 
     expect(triggerValues).toEqual([
@@ -77,7 +59,6 @@ describe('GanttChart real DatePicker targeting', () => {
       '23.03.26',
     ]);
 
-    expect(within(rerenderedSecondStartDateCell).queryByRole('button', { name: '24.03.26' })).toBeNull();
   });
 
   it('keeps the edited task in place when successors are linked by dependency', () => {
@@ -120,15 +101,11 @@ describe('GanttChart real DatePicker targeting', () => {
     };
 
     const { container } = render(<Harness />);
-    const rows = container.querySelectorAll('.gantt-tl-row');
-    const firstStartDateCell = (rows[0] as HTMLElement).querySelectorAll('.gantt-tl-cell-date')[0] as HTMLElement;
-    const firstPlusOneButton = within(firstStartDateCell).getByRole('button', { name: '+1' });
+    const calendar = openTaskCalendar(container, 'task-1', 'startDate');
+    fireEvent.click(within(calendar).getByRole('button', { name: '+1' }));
 
-    fireEvent.mouseDown(firstPlusOneButton);
-    fireEvent.click(firstPlusOneButton);
-
-    const triggerValues = Array.from(container.querySelectorAll('.gantt-datepicker-trigger')).map(
-      (button) => button.textContent?.trim()
+    const triggerValues = ['task-1', 'task-2'].flatMap(id =>
+      (['startDate', 'endDate'] as const).map(column => taskCell(container, id, column).textContent?.trim())
     );
 
     expect(triggerValues).toEqual([

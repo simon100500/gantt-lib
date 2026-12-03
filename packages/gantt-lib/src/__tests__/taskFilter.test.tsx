@@ -1,5 +1,5 @@
 import React, { createRef } from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GanttChart, type GanttChartHandle, type Task } from '../components/GanttChart';
 import { withoutDeps } from '../filters';
@@ -39,6 +39,7 @@ function createMockPrintWindow(): Window {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -174,7 +175,7 @@ describe('GanttChart taskFilter', () => {
       />
     );
 
-    const highlightedTaskListRows = container.querySelectorAll('.gantt-tl-row[data-filter-match="true"]');
+    const highlightedTaskListRows = container.querySelectorAll('tr[data-gantt-row-filter-match]');
     expect(highlightedTaskListRows).toHaveLength(1);
     expect(within(highlightedTaskListRows[0] as HTMLElement).getByText('Beta task')).toBeTruthy();
   });
@@ -277,14 +278,13 @@ describe('GanttChart taskFilter', () => {
       ref.current?.scrollToRow('d', { clearSelectionAfterMs: 3000 });
     });
 
-    expect(container.querySelector('.gantt-tl-row.gantt-tl-row-selected[data-gantt-task-row-id="d"]')).toBeTruthy();
+    expect(container.querySelector('tr[data-gantt-row-selected][data-gantt-task-row-id="d"]')).toBeTruthy();
 
     act(() => {
       vi.advanceTimersByTime(3000);
     });
 
-    expect(container.querySelector('.gantt-tl-row.gantt-tl-row-selected[data-gantt-task-row-id="d"]')).toBeNull();
-    vi.useRealTimers();
+    expect(container.querySelector('tr[data-gantt-row-selected][data-gantt-task-row-id="d"]')).toBeNull();
   });
 
   it('exposes exportToPdf on the public handle and opens the browser print flow', async () => {
@@ -371,7 +371,7 @@ describe('GanttChart taskFilter', () => {
       return appendChildOriginal(node);
     });
 
-    render(
+    const { container } = render(
       <GanttChart
         ref={ref}
         tasks={tasks}
@@ -382,16 +382,20 @@ describe('GanttChart taskFilter', () => {
       />
     );
 
-    await act(async () => {
-      await ref.current?.exportToPdf({
+    const scroll = container.querySelector('.gantt-scrollContainer')!;
+    Object.defineProperty(scroll, 'clientHeight', { value: 160 });
+    const lastRow = '[data-gantt-task-row-id="task-40"]';
+    await waitFor(() => expect(container.querySelector(lastRow)).toBeNull());
+
+    let printing!: Promise<void>;
+    act(() => {
+      printing = ref.current!.exportToPdf({
         title: 'Virtualized gantt export',
         fileName: 'virtualized-gantt.pdf',
       });
     });
-
-    expect(
-      frameWindow.document.body.querySelector('[data-gantt-task-row-id="task-40"]')
-    ).not.toBeNull();
+    await act(() => printing);
+    expect(frameWindow.document.body.querySelector(lastRow)).not.toBeNull();
   });
 
   it('exports all virtualized plan-fact columns to print output, not only the visible date window', async () => {
@@ -429,7 +433,7 @@ describe('GanttChart taskFilter', () => {
       return appendChildOriginal(node);
     });
 
-    render(
+    const { container } = render(
       <GanttChart
         ref={ref}
         mode="plan-fact"
@@ -441,16 +445,18 @@ describe('GanttChart taskFilter', () => {
       />
     );
 
-    await act(async () => {
-      await ref.current?.exportToPdf({
+    const lastColumn = '[data-plan-fact-date-index="42"]';
+    expect(container.querySelector(lastColumn)).toBeNull();
+
+    let printing!: Promise<void>;
+    act(() => {
+      printing = ref.current!.exportToPdf({
         title: 'Virtualized plan-fact export',
         fileName: 'virtualized-plan-fact.pdf',
       });
     });
-
-    expect(
-      frameWindow.document.body.querySelector('[data-plan-fact-date-index="42"]')
-    ).not.toBeNull();
+    await act(() => printing);
+    expect(frameWindow.document.body.querySelector(lastColumn)).not.toBeNull();
   });
 
   it('uses documentTitle for printWindow.document.title without changing the visual header', async () => {

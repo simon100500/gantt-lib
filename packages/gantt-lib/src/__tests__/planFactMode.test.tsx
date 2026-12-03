@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { GanttChart, type Task } from '../index';
 import PlanFactMatrix from '../components/PlanFactMatrix/PlanFactMatrix';
 
@@ -9,6 +9,9 @@ type PlanFactTask = Task & {
 };
 
 function getCell(container: HTMLElement, taskId: string, dateKey: string, kind: 'plan' | 'fact') {
+  act(() => {
+    vi.advanceTimersToNextFrame();
+  });
   const [, , day] = dateKey.split('-').map(Number);
   const dateIndex = day - 1;
 
@@ -20,6 +23,19 @@ function getCell(container: HTMLElement, taskId: string, dateKey: string, kind: 
 }
 
 describe('plan-fact mode', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    const clientWidth = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!.get!;
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('gantt-scrollContainer') ? 1600 : clientWidth.call(this);
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it('renders a task list with two plan/fact subrows on the right', () => {
     const tasks: PlanFactTask[] = [
       {
@@ -533,8 +549,10 @@ describe('plan-fact mode', () => {
       />
     );
 
-    const planFactParentRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="parent"].gantt-tl-row-parent-filled');
-    expect(planFactParentRow).not.toBeNull();
+    const parentFill = (taskId: string) => container.querySelector<HTMLElement>(
+      `tr[data-gantt-task-row-id="${taskId}"] [data-testid$="-name"]`
+    )!.style.background;
+    expect(parentFill('parent')).toContain('--gantt-plan-fact-parent-row-background');
 
     rerender(
       <GanttChart<PlanFactTask>
@@ -544,9 +562,7 @@ describe('plan-fact mode', () => {
       />
     );
 
-    const ganttParentRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="parent"]') as HTMLElement | null;
-    expect(ganttParentRow).not.toBeNull();
-    expect(ganttParentRow?.classList.contains('gantt-tl-row-parent-filled')).toBe(false);
+    expect(parentFill('parent')).not.toContain('--gantt-plan-fact-parent-row-background');
 
     rerender(
       <GanttChart<PlanFactTask>
@@ -557,8 +573,7 @@ describe('plan-fact mode', () => {
       />
     );
 
-    const forcedGanttParentRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="parent"]') as HTMLElement | null;
-    expect(forcedGanttParentRow?.classList.contains('gantt-tl-row-parent-filled')).toBe(true);
+    expect(parentFill('parent')).toContain('--gantt-plan-fact-parent-row-background');
 
     rerender(
       <GanttChart<PlanFactTask>
@@ -569,10 +584,8 @@ describe('plan-fact mode', () => {
       />
     );
 
-    const predicateFilledParentRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="parent"]') as HTMLElement | null;
-    expect(predicateFilledParentRow?.classList.contains('gantt-tl-row-parent-filled')).toBe(true);
-    const predicateSkippedParentRow = container.querySelector('.gantt-tl-row[data-gantt-task-row-id="parent-2"]') as HTMLElement | null;
-    expect(predicateSkippedParentRow?.classList.contains('gantt-tl-row-parent-filled')).toBe(false);
+    expect(parentFill('parent')).toContain('--gantt-plan-fact-parent-row-background');
+    expect(parentFill('parent-2')).not.toContain('--gantt-plan-fact-parent-row-background');
   });
 
   it('renders fact below plan with warning styling and keeps fact at or above plan green', () => {

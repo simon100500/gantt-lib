@@ -1,35 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
 import { GanttChart, type Task } from '../components/GanttChart';
-
-vi.mock('../components/ui/DatePicker', () => ({
-  DatePicker: ({
-    value,
-    onChange,
-  }: {
-    value?: string;
-    onChange?: (isoDate: string) => void;
-  }) => (
-    <button
-      type="button"
-      aria-label={`date-${value}`}
-      onClick={() => {
-        if (value === '2026-03-13') onChange?.('2026-03-17');
-        if (value === '2026-03-20') onChange?.('2026-03-24');
-        if (value === '2026-04-02') onChange?.('2026-04-05');
-      }}
-    >
-      {value}
-    </button>
-  ),
-}));
-
-vi.mock('../components/ui/Popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
+import { pickTaskDate, taskCell } from '../../test/taskGrid';
 
 describe('GanttChart task-list date picker targeting', () => {
   it('applies a task-list date-picker change to the current task instead of the next one', () => {
@@ -74,10 +47,8 @@ describe('GanttChart task-list date picker targeting', () => {
 
     const { container } = render(<Harness />);
 
-    const rows = container.querySelectorAll('.gantt-tl-row');
-    expect(rows).toHaveLength(2);
-
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'date-2026-03-13' }));
+    expect(container.querySelectorAll('tr[data-gantt-task-row-id]')).toHaveLength(2);
+    pickTaskDate(container, 'task-1', 'startDate', '2026-03-17');
 
     expect(updates.at(-1)).toEqual([
       expect.objectContaining({
@@ -87,10 +58,8 @@ describe('GanttChart task-list date picker targeting', () => {
       }),
     ]);
 
-    const rerenderedRows = container.querySelectorAll('.gantt-tl-row');
-    expect(within(rerenderedRows[0] as HTMLElement).getByRole('button', { name: 'date-2026-03-17' })).toBeTruthy();
-    expect(within(rerenderedRows[1] as HTMLElement).getByRole('button', { name: 'date-2026-03-20' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'date-2026-03-24' })).toBeNull();
+    expect(taskCell(container, 'task-1', 'startDate').textContent).toContain('17.03.26');
+    expect(taskCell(container, 'task-2', 'startDate').textContent).toContain('20.03.26');
   });
 
   it('shifts a parent task from task-list date picker together with its child tasks', () => {
@@ -135,9 +104,7 @@ describe('GanttChart task-list date picker targeting', () => {
     };
 
     const { container } = render(<Harness />);
-    const rows = container.querySelectorAll('.gantt-tl-row');
-
-    fireEvent.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'date-2026-04-02' }));
+    pickTaskDate(container, 'parent', 'startDate', '2026-04-06');
 
     expect(updates.at(-1)).toEqual(
       expect.arrayContaining([

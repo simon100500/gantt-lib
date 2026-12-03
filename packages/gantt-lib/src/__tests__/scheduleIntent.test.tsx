@@ -35,6 +35,16 @@ function getDependencyPath(container: HTMLElement): string | null {
   return container.querySelector('.gantt-dependency-path')?.getAttribute('d') ?? null;
 }
 
+
+function editDuration(container: HTMLElement, taskId: string, value: string) {
+  const cell = container.querySelector<HTMLElement>(`tr[data-gantt-task-row-id="${taskId}"] [data-testid$="-duration"]`)!;
+  fireEvent.doubleClick(cell);
+  const editor = cell.querySelector<HTMLElement>('[data-testid="sg-editor-input"]')!;
+  editor.textContent = value;
+  fireEvent.input(editor);
+  fireEvent.keyDown(editor, { key: 'Enter' });
+}
+
 describe('GanttScheduleIntent', () => {
   beforeEach(() => {
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
@@ -59,14 +69,7 @@ describe('GanttScheduleIntent', () => {
       />
     );
 
-    const durationCell = container.querySelector(
-      '[data-gantt-task-row-id="child-a"] .gantt-tl-cell-duration'
-    ) as HTMLElement;
-    fireEvent.click(durationCell);
-
-    const input = durationCell.querySelector('input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '5' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    editDuration(container, 'child-a', '5');
 
     await waitFor(() => {
       expect(onScheduleIntent).toHaveBeenCalledTimes(1);
@@ -223,13 +226,7 @@ describe('GanttScheduleIntent', () => {
       />
     );
 
-    const durationCell = container.querySelector(
-      '[data-gantt-task-row-id="milestone"] .gantt-tl-cell-duration'
-    ) as HTMLElement;
-    fireEvent.click(durationCell);
-    const input = durationCell.querySelector('input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '3' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    editDuration(container, 'milestone', '3');
 
     await waitFor(() => expect(onScheduleIntent).toHaveBeenCalledTimes(1));
     expect(onScheduleIntent).toHaveBeenCalledWith({
@@ -252,13 +249,7 @@ describe('GanttScheduleIntent', () => {
       />
     );
 
-    const durationCell = container.querySelector(
-      '[data-gantt-task-row-id="task"] .gantt-tl-cell-duration'
-    ) as HTMLElement;
-    fireEvent.click(durationCell);
-    const input = durationCell.querySelector('input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '0' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    editDuration(container, 'task', '0');
 
     await waitFor(() => expect(onScheduleIntent).toHaveBeenCalledTimes(1));
     expect(onScheduleIntent).toHaveBeenCalledWith({
@@ -282,13 +273,7 @@ describe('GanttScheduleIntent', () => {
         onTasksChange={onTasksChange}
       />
     );
-    const durationCell = container.querySelector(
-      '[data-gantt-task-row-id="parent"] .gantt-tl-cell-duration'
-    ) as HTMLElement;
-    fireEvent.click(durationCell);
-    const input = durationCell.querySelector('input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '12' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    editDuration(container, 'parent', '12');
 
     await waitFor(() => expect(onScheduleIntent).toHaveBeenCalledTimes(1));
     expect(onScheduleIntent).toHaveBeenCalledWith({
@@ -307,13 +292,7 @@ describe('GanttScheduleIntent', () => {
         onTasksChange={onTasksChange}
       />
     );
-    const durationCell = container.querySelector(
-      '[data-gantt-task-row-id="child-a"] .gantt-tl-cell-duration'
-    ) as HTMLElement;
-    fireEvent.click(durationCell);
-    const input = durationCell.querySelector('input') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '5' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
+    editDuration(container, 'child-a', '5');
 
     await waitFor(() => expect(onTasksChange).toHaveBeenCalledTimes(1));
     const changed = onTasksChange.mock.calls[0][0] as Task[];
