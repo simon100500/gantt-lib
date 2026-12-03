@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.6] - 2026-12-04
+
+### Performance
+
+- Reduce re-renders of the calendar header and task list during bar drags, including partial tasks and charts with batch deletion enabled.
+- Reuse an explicit date range after a drop when its bounds are unchanged.
+
+### Fixes
+
+- Restore the parent color tint on composite detail rows in the task list.
+- Show the draft end date while editing duration in the legacy task-list row.
+
 ## [0.200.5] - 2026-12-02
 
 ### Features
