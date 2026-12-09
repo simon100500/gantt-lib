@@ -1,5 +1,7 @@
 'use client';
 
+import { createDragCursor } from './dragCursor';
+
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { detectEdgeZone } from '../utils/geometry';
 import type { GanttScheduleIntent, Task, TaskDependency, LinkType } from '../types';
@@ -66,6 +68,7 @@ import { resolveDateRangeFromPixels, clampDateRangeForIncomingFS } from '../adap
  * use a global cleanup effect to always handle mouseup/mousemove.
  */
 interface ActiveDragState {
+  cursor: ReturnType<typeof createDragCursor>;
   taskId: string;
   mode: 'move' | 'resize-left' | 'resize-right';
   startX: number;
@@ -105,51 +108,6 @@ interface ActiveDragState {
 
 let globalActiveDrag: ActiveDragState | null = null;
 let globalRafId: number | null = null;
-let globalLockedCursor: string | null = null;
-const GLOBAL_CURSOR_STYLE_ID = 'gantt-global-drag-cursor-style';
-
-function ensureGlobalCursorStyle() {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(GLOBAL_CURSOR_STYLE_ID)) return;
-
-  const style = document.createElement('style');
-  style.id = GLOBAL_CURSOR_STYLE_ID;
-  style.textContent = `
-    html.gantt-global-cursor-grabbing,
-    html.gantt-global-cursor-grabbing *,
-    html.gantt-global-cursor-grabbing *::before,
-    html.gantt-global-cursor-grabbing *::after {
-      cursor: grabbing !important;
-    }
-
-    html.gantt-global-cursor-resize,
-    html.gantt-global-cursor-resize *,
-    html.gantt-global-cursor-resize *::before,
-    html.gantt-global-cursor-resize *::after {
-      cursor: ew-resize !important;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function applyGlobalCursor(cursor: string) {
-  if (typeof document === 'undefined') return;
-  ensureGlobalCursorStyle();
-  globalLockedCursor = cursor;
-  document.documentElement.classList.remove('gantt-global-cursor-grabbing', 'gantt-global-cursor-resize');
-  document.documentElement.classList.add(cursor === 'grabbing' ? 'gantt-global-cursor-grabbing' : 'gantt-global-cursor-resize');
-  document.body.style.cursor = cursor;
-  document.documentElement.style.cursor = cursor;
-}
-
-function clearGlobalCursor() {
-  if (typeof document === 'undefined') return;
-  globalLockedCursor = null;
-  document.documentElement.classList.remove('gantt-global-cursor-grabbing', 'gantt-global-cursor-resize');
-  document.body.style.cursor = '';
-  document.documentElement.style.cursor = '';
-}
-
 function getDayOffsetFromMonthStart(date: Date, monthStart: Date): number {
   return Math.round(
     (Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) -
@@ -167,9 +125,8 @@ function completeDrag() {
     globalRafId = null;
   }
 
-  clearGlobalCursor();
-
   if (globalActiveDrag) {
+    globalActiveDrag.cursor.remove();
     // Clear cascade overrides before completing (avoids stale preview positions)
     globalActiveDrag.onCascadeProgress?.(new Map(), []);
     const { onComplete, currentLeft, currentWidth, mode, cascadeContext } = globalActiveDrag;
@@ -187,9 +144,8 @@ function cancelDrag() {
     globalRafId = null;
   }
 
-  clearGlobalCursor();
-
   if (globalActiveDrag) {
+    globalActiveDrag.cursor.remove();
     const { onCancel } = globalActiveDrag;
     globalActiveDrag = null;
     onCancel();
@@ -303,6 +259,7 @@ function canMoveTask(
  * Global mouse move handler - attached once and persists across HMR
  */
 function handleGlobalMouseMove(e: MouseEvent) {
+  globalActiveDrag?.cursor.showAfterMovement(e);
   if (!globalActiveDrag || globalRafId !== null) {
     return;
   }
@@ -572,6 +529,7 @@ function ensureGlobalListeners() {
   if (!globalListenersAttached) {
     window.addEventListener('mousemove', handleGlobalMouseMove);
     window.addEventListener('mouseup', handleGlobalMouseUp);
+    window.addEventListener('blur', cancelDrag);
     globalListenersAttached = true;
   }
 }
@@ -1058,7 +1016,7 @@ export const useTaskDrag = (options: UseTaskDragOptions): UseTaskDragReturn => {
    */
   const startDrag = useCallback((e: React.MouseEvent) => {
     // Phase 11: locked tasks cannot be dragged or resized
-    if (effectiveLocked) return;
+    if (effectiveLocked || globalActiveDrag) return;
 
     const target = e.currentTarget as HTMLElement;
     const currentTask = allTasks.find(t => t.id === taskId);
@@ -1105,7 +1063,6 @@ export const useTaskDrag = (options: UseTaskDragOptions): UseTaskDragReturn => {
     // Update display state
     setIsDragging(true);
     setDragMode(mode);
-    applyGlobalCursor(mode === 'move' ? 'grabbing' : 'ew-resize');
 
     // Notify parent of drag start
     if (onDragStateChange) {
@@ -1124,6 +1081,7 @@ export const useTaskDrag = (options: UseTaskDragOptions): UseTaskDragReturn => {
     const shouldBuildCascadeContext = !disableConstraints && (Boolean(onCascadeProgress) || Boolean(onCascade));
 
     globalActiveDrag = {
+      cursor: createDragCursor(target, mode === 'move' ? 'grabbing' : 'ew-resize', e.clientX, e.clientY),
       taskId,
       mode,
       startX: e.clientX,

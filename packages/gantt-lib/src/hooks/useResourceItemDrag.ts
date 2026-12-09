@@ -1,5 +1,6 @@
 'use client';
 
+import { createDragCursor } from './dragCursor';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import type { ResourceTimelineItem, ResourceTimelineMove, ResourceTimelineResource } from '../types';
@@ -24,6 +25,7 @@ interface ResourceDragItem<TItem extends ResourceTimelineItem = ResourceTimeline
 }
 
 interface ActiveResourceDrag<TItem extends ResourceTimelineItem = ResourceTimelineItem> {
+  cursor: ReturnType<typeof createDragCursor>;
   item: TItem;
   itemId: string;
   mode: ResourceTimelineChangeType;
@@ -45,47 +47,6 @@ interface ActiveResourceDrag<TItem extends ResourceTimelineItem = ResourceTimeli
 }
 
 type ResourceTimelineChangeType = NonNullable<ResourceTimelineMove['changeType']>;
-const RESOURCE_CURSOR_STYLE_ID = 'gantt-resource-global-drag-cursor-style';
-
-function ensureResourceGlobalCursorStyle() {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(RESOURCE_CURSOR_STYLE_ID)) return;
-
-  const style = document.createElement('style');
-  style.id = RESOURCE_CURSOR_STYLE_ID;
-  style.textContent = `
-    html.gantt-resource-global-cursor-grabbing,
-    html.gantt-resource-global-cursor-grabbing *,
-    html.gantt-resource-global-cursor-grabbing *::before,
-    html.gantt-resource-global-cursor-grabbing *::after {
-      cursor: grabbing !important;
-    }
-
-    html.gantt-resource-global-cursor-resize,
-    html.gantt-resource-global-cursor-resize *,
-    html.gantt-resource-global-cursor-resize *::before,
-    html.gantt-resource-global-cursor-resize *::after {
-      cursor: ew-resize !important;
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function applyResourceGlobalCursor(cursor: 'grabbing' | 'ew-resize') {
-  if (typeof document === 'undefined') return;
-  ensureResourceGlobalCursorStyle();
-  document.documentElement.classList.remove('gantt-resource-global-cursor-grabbing', 'gantt-resource-global-cursor-resize');
-  document.documentElement.classList.add(cursor === 'grabbing' ? 'gantt-resource-global-cursor-grabbing' : 'gantt-resource-global-cursor-resize');
-  document.body.style.cursor = cursor;
-  document.documentElement.style.cursor = cursor;
-}
-
-function clearResourceGlobalCursor() {
-  if (typeof document === 'undefined') return;
-  document.documentElement.classList.remove('gantt-resource-global-cursor-grabbing', 'gantt-resource-global-cursor-resize');
-  document.body.style.cursor = '';
-  document.documentElement.style.cursor = '';
-}
 
 export interface ResourceItemDragPreview {
   itemId: string;
@@ -227,7 +188,7 @@ export const useResourceItemDrag = <TItem extends ResourceTimelineItem = Resourc
 
   const cancelDrag = useCallback(() => {
     clearRaf();
-    clearResourceGlobalCursor();
+    activeDragRef.current?.cursor.remove();
     activeDragRef.current = null;
     setPreview(null);
   }, [clearRaf]);
@@ -235,6 +196,7 @@ export const useResourceItemDrag = <TItem extends ResourceTimelineItem = Resourc
   useEffect(() => {
     const handleMouseMove = (event: MouseEvent) => {
       const activeDrag = activeDragRef.current;
+      activeDrag?.cursor.showAfterMovement(event);
       if (!activeDrag || rafRef.current !== null) {
         return;
       }
@@ -283,7 +245,7 @@ export const useResourceItemDrag = <TItem extends ResourceTimelineItem = Resourc
       }
 
       clearRaf();
-      clearResourceGlobalCursor();
+      activeDrag.cursor.remove();
       activeDragRef.current = null;
       setPreview(null);
 
@@ -310,10 +272,12 @@ export const useResourceItemDrag = <TItem extends ResourceTimelineItem = Resourc
 
     window.addEventListener('mousemove', handleMouseMove);
     window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('blur', cancelDrag);
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('blur', cancelDrag);
       cancelDrag();
     };
   }, [cancelDrag, clearRaf, disableResourceReassignment, gridElementRef]);
@@ -322,7 +286,7 @@ export const useResourceItemDrag = <TItem extends ResourceTimelineItem = Resourc
     event: ReactMouseEvent<HTMLElement>,
     layoutItem: ResourceDragItem<TItem>
   ) => {
-    if (readonly || layoutItem.item.locked || event.button !== 0) {
+    if (readonly || layoutItem.item.locked || activeDragRef.current || event.button !== 0) {
       return;
     }
 
@@ -337,8 +301,8 @@ export const useResourceItemDrag = <TItem extends ResourceTimelineItem = Resourc
           : 'move';
 
     event.preventDefault();
-    applyResourceGlobalCursor(mode === 'move' ? 'grabbing' : 'ew-resize');
     activeDragRef.current = {
+      cursor: createDragCursor(event.currentTarget, mode === 'move' ? 'grabbing' : 'ew-resize', event.clientX, event.clientY),
       item: layoutItem.item,
       itemId: layoutItem.itemId,
       mode,

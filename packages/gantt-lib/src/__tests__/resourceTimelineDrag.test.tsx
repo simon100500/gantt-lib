@@ -320,9 +320,10 @@ describe('ResourceTimelineChart drag interactions', () => {
     expect(item.querySelector('.gantt-resourceTimeline-itemDurationChip')).toHaveTextContent('3');
 
     fireEvent.mouseDown(handle, { clientX: 200, clientY: 20, button: 0 });
-    expect(document.documentElement.classList.contains('gantt-resource-global-cursor-resize')).toBe(true);
-    expect(document.body.style.cursor).toBe('ew-resize');
+    const cursor = () => document.querySelector<HTMLElement>('[data-gantt-drag-cursor]');
+    expect(cursor()).toBeNull();
     fireEvent.mouseMove(window, { clientX: 240, clientY: 80 });
+    expect(cursor()?.style.cursor).toBe('ew-resize');
 
     await waitFor(() => {
       expect(item).toHaveClass('gantt-resourceTimeline-itemDragging');
@@ -336,7 +337,7 @@ describe('ResourceTimelineChart drag interactions', () => {
     await waitFor(() => {
       expect(onResourceItemMove).toHaveBeenCalledTimes(1);
     });
-    expect(document.documentElement.classList.contains('gantt-resource-global-cursor-resize')).toBe(false);
+    expect(cursor()).toBeNull();
     expect(document.body.style.cursor).toBe('');
 
     expect(onResourceItemMove.mock.calls[0][0]).toMatchObject({
@@ -386,9 +387,9 @@ describe('ResourceTimelineChart drag interactions', () => {
     expect(item).toHaveClass('gantt-resourceTimeline-itemMoveOnly');
 
     fireEvent.mouseDown(handle, { clientX: 120, clientY: 20, button: 0 });
-    expect(document.documentElement.classList.contains('gantt-resource-global-cursor-grabbing')).toBe(true);
-    expect(document.body.style.cursor).toBe('grabbing');
     fireEvent.mouseMove(window, { clientX: 160, clientY: 20 });
+    const cursor = () => document.querySelector<HTMLElement>('[data-gantt-drag-cursor]');
+    expect(cursor()?.style.cursor).toBe('grabbing');
 
     await waitFor(() => {
       expect(item).toHaveClass('gantt-resourceTimeline-itemDragging');
@@ -400,7 +401,7 @@ describe('ResourceTimelineChart drag interactions', () => {
     await waitFor(() => {
       expect(onResourceItemMove).toHaveBeenCalledTimes(1);
     });
-    expect(document.documentElement.classList.contains('gantt-resource-global-cursor-grabbing')).toBe(false);
+    expect(cursor()).toBeNull();
     expect(document.body.style.cursor).toBe('');
 
     const move = onResourceItemMove.mock.calls[0][0];

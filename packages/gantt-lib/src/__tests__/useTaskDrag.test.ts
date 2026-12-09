@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import { render, renderHook, act, waitFor } from '@testing-library/react';
 import { useTaskDrag } from '../hooks/useTaskDrag';
 
 describe('useTaskDrag', () => {
@@ -286,34 +287,37 @@ describe('useTaskDrag', () => {
       expect(result.current.dragHandleProps.style.cursor).toBe('ew-resize');
     });
 
-    it('should lock the global cursor until mouseup during resize', () => {
+    it('keeps the resize cursor outside the bar until release without restyling the document', () => {
       const { result } = renderHook(() => useTaskDrag(mockOptions));
 
-      const mockElement = {
-        getBoundingClientRect: vi.fn().mockReturnValue({
-          left: 360,
-          width: 240,
-        }),
-      } as unknown as HTMLElement;
+      const { getByTestId } = render(createElement('div', { 'data-testid': 'bar' }));
+      const bar = getByTestId('bar');
+      vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(360, 0, 240, 24));
+      const cursor = () => document.querySelector<HTMLElement>('[data-gantt-drag-cursor]');
+      const previousBodyStyle = document.body.getAttribute('style');
+      const previousRootStyle = document.documentElement.getAttribute('style');
+      const previousRootClass = document.documentElement.className;
 
       act(() => {
         result.current.dragHandleProps.onMouseDown({
-          currentTarget: mockElement,
+          currentTarget: bar,
           clientX: 365,
+          clientY: 10,
         } as unknown as React.MouseEvent);
       });
+      expect(cursor()).toBeNull();
 
-      expect(document.body.style.cursor).toBe('ew-resize');
-      expect(document.documentElement.style.cursor).toBe('ew-resize');
-      expect(document.documentElement.classList.contains('gantt-global-cursor-resize')).toBe(true);
+      act(() => window.dispatchEvent(new MouseEvent('mousemove', { clientX: 700, clientY: 50 })));
+      expect(cursor()?.style.cursor).toBe('ew-resize');
 
       act(() => {
         window.dispatchEvent(new MouseEvent('mouseup', {}));
       });
 
-      expect(document.body.style.cursor).toBe('');
-      expect(document.documentElement.style.cursor).toBe('');
-      expect(document.documentElement.classList.contains('gantt-global-cursor-resize')).toBe(false);
+      expect(cursor()).toBeNull();
+      expect(document.body.getAttribute('style')).toBe(previousBodyStyle);
+      expect(document.documentElement.getAttribute('style')).toBe(previousRootStyle);
+      expect(document.documentElement.className).toBe(previousRootClass);
     });
   });
 
