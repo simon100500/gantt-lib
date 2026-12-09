@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.7] - 2026-12-09
+
+### Performance
+
+- Keep the move and resize cursor on a single overlay during task and resource bar drags, avoiding document-wide style recalculation on grab and release.
+
 ## [0.200.6] - 2026-12-04
 
 ### Performance
