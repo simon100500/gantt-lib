@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.9] - 2026-12-11
+
+### Fixes
+
+- Add `expiredHighlightMode="until-today"` to highlight only unfinished elapsed time, aligned with the Today line.
+
 ## [0.200.8] - 2026-12-11
 
 ### Fixes
