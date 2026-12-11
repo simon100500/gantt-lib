@@ -73,7 +73,7 @@ const formatCompositePreviewDate = (date: Date): string => {
 // SCOPE: Calculate task geometry, render themeable task affordances, plain in-bar labels, duration/progress/name/date labels and fixed-boundary markers, and preserve drag/dependency interactions with optional deferred cascade preview.
 // INPUTS: Task data including explicit colors, inherited default work and summary bar colors, and chart presentation and scheduling props.
 // OUTPUTS: Task and summary bar styling, labels and gestures; default colors are sourced from CSS.
-// OVERDUE: The chart cutoff clips the overdue fill between recorded progress and the current-day line.
+// OVERDUE: Clip the overdue fill at Today or cover the full painted width when the planned end has passed.
 // DEPENDS: core scheduling, geometry, useTaskDrag, GanttChart presentation props.
 // LINKS: M-SCHEDULE, GanttChart, type-TaskRowProps, fn-formatDateRangeLabel
 // ROLE: RUNTIME
@@ -499,10 +499,13 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
       ? Math.min(visualWidth, overdueCutoff - visualLeft)
       : 0;
     const showOverdueSegment = elapsedWidth > visualWidth * progressWidth / 100;
+    // Narrow bars can paint wider than the scheduled width because of label padding.
+    const fullyElapsed = elapsedWidth === visualWidth;
+    const overdueEnd = fullyElapsed ? '100%' : `${elapsedWidth}px`;
     const overdueStyle = showOverdueSegment ? {
-      backgroundImage: `linear-gradient(to right, transparent ${progressWidth}%, ${EXPIRED_BAR_COLOR} ${progressWidth}% ${elapsedWidth}px, transparent ${elapsedWidth}px)`,
+      backgroundImage: `linear-gradient(to right, transparent ${progressWidth}%, ${EXPIRED_BAR_COLOR} ${progressWidth}% ${overdueEnd}, transparent ${overdueEnd})`,
       '--gantt-parent-bar-start-fill': progressWidth === 0 ? EXPIRED_BAR_COLOR : undefined,
-      '--gantt-parent-bar-end-fill': elapsedWidth === visualWidth ? EXPIRED_BAR_COLOR : undefined,
+      '--gantt-parent-bar-end-fill': fullyElapsed ? EXPIRED_BAR_COLOR : undefined,
     } as React.CSSProperties : undefined;
     const actualBarColor = String(barStyle.backgroundColor ?? (isVisualParent ? task.color || DEFAULT_PARENT_BAR_COLOR : barColor));
     const taskBarEdge = contrastEdges.get(actualBarColor) ?? (showOverdueSegment ? contrastEdges.get(EXPIRED_BAR_COLOR) : undefined);

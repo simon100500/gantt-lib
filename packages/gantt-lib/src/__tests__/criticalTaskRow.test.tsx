@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify default, explicit and status-driven task bar colors.
-// SCOPE: Task and summary bar fills, status precedence and overdue clipping during a preview.
+// SCOPE: Task and summary fills, status precedence, overdue clipping and full coverage at compact scales.
 // INPUTS: Task rows, hierarchy, progress and critical/expired state.
 // OUTPUTS: Assertions on the rendered chart styles.
 // END_MODULE_CONTRACT
@@ -154,7 +154,7 @@ describe('Overdue segment ending at today', () => {
   it('clamps an unfinished past task to its end and skips work on track or in the future', () => {
     const past = makeTask({ id: 'past', startDate: '2026-02-01', endDate: '2026-02-04', progress: 25 });
     const { container, rerender } = render(<TaskRow {...props} task={past} />);
-    expect(getBar(container).style.backgroundImage).toContain('25% 160px');
+    expect(getBar(container).style.backgroundImage).toContain('25% 100%');
 
     const onTrack = makeTask({ id: 'on-track', startDate: '2026-02-11', endDate: '2026-02-20', progress: 40 });
     rerender(<TaskRow {...props} task={onTrack} />);
@@ -165,5 +165,13 @@ describe('Overdue segment ending at today', () => {
     expect(getBar(container).style.backgroundImage).toBe('');
     rerender(<TaskRow {...props} task={past} highlightExpiredTasks={false} />);
     expect(getBar(container).style.backgroundImage).toBe('');
+  });
+
+  it('covers the entire painted width of a five-day month-scale bar whose end has passed', () => {
+    const task = makeTask({ id: 'short', startDate: '2026-02-01', endDate: '2026-02-05' });
+    const { container } = render(<TaskRow {...props} task={task} dayWidth={2} viewMode="month" overdueCutoff={28} />);
+    const bar = getBar(container);
+    expect(bar.style.width).toBe('10px');
+    expect(bar.style.backgroundImage).toBe('linear-gradient(to right, transparent 0%, var(--gantt-expired-color) 0% 100%, transparent 100%)');
   });
 });
