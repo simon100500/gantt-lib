@@ -269,6 +269,7 @@ interface Task {
 
   /* Полосы задач */
   --gantt-task-bar-default-color: #3b82f6;
+  --gantt-parent-bar-default-color: #782fc4; /* Default summary bars, with or without a chart wrapper */
   --gantt-task-bar-text-color: #ffffff;
   --gantt-task-bar-border-radius: 4px;
   --gantt-task-bar-height: 28px;

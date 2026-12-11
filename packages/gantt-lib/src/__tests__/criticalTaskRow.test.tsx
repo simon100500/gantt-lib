@@ -1,3 +1,9 @@
+// START_MODULE_CONTRACT
+// PURPOSE: Verify default, explicit and status-driven task bar colors.
+// SCOPE: Task and summary bar fill selection and summary progress tint.
+// INPUTS: Task rows, hierarchy, progress and critical/expired state.
+// OUTPUTS: Assertions on the rendered chart styles.
+// END_MODULE_CONTRACT
 import React from 'react';
 import { render } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
@@ -103,5 +109,21 @@ describe('TaskRow critical path bar styling', () => {
     expect(getBar(container).classList.contains('gantt-tr-critical')).toBe(true);
     expect(getBar(container).style.backgroundColor).toBe('var(--gantt-critical-path-color, #dc2626)');
     expect(getBar(container).style.getPropertyValue('--gantt-parent-bar-color')).toBe('var(--gantt-critical-path-color, #dc2626)');
+  });
+
+  it('uses the inherited summary color for an uncolored group and its progress', () => {
+    const parent = makeTask({ id: 'P', startDate: '2026-02-02', endDate: '2026-02-08', progress: 50 });
+    const child = makeTask({ id: 'A', startDate: '2026-02-02', endDate: '2026-02-04', parentId: 'P' });
+    const props = { monthStart: new Date(Date.UTC(2026, 1, 1)), dayWidth: 40, rowHeight: 40 };
+    const { container, rerender } = render(<TaskRow {...props} task={parent} allTasks={[parent, child]} />);
+
+    const defaultColor = 'var(--gantt-parent-bar-default-color, #782fc4)';
+    const bar = getBar(container);
+    expect(bar.style.getPropertyValue('--gantt-parent-bar-color')).toBe(defaultColor);
+    expect(bar.querySelector<HTMLElement>('.gantt-tr-progressBar')?.style.backgroundColor).toContain(defaultColor);
+
+    const coloredParent = { ...parent, color: '#236645' };
+    rerender(<TaskRow {...props} task={coloredParent} allTasks={[coloredParent, child]} />);
+    expect(bar.style.getPropertyValue('--gantt-parent-bar-color')).toBe(coloredParent.color);
   });
 });

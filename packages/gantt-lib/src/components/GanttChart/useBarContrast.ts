@@ -1,7 +1,7 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Resolve chart colors once per theme/data change and flag bar fills that blend into the canvas.
 // SCOPE: Cache browser-resolved colors for dark-canvas boundaries and plain label contrast across base and progress fills.
-// INPUTS: Chart root, task colors, computed inherited CSS variables, and ancestor theme attributes.
+// INPUTS: Chart root, task colors, inherited work and summary bar defaults, and ancestor theme attributes.
 // OUTPUTS: Boundary choices and resolved colors keyed by original CSS expressions; no per-row DOM measurements.
 // END_MODULE_CONTRACT
 import React, { createContext, useEffect, useState } from 'react';
@@ -11,6 +11,7 @@ type RGBA = [number, number, number, number];
 interface BarContrastData { edges: ReadonlyMap<string, string>; colors: ReadonlyMap<string, RGBA>; canvas: RGBA; }
 const emptyContrast: BarContrastData = { edges: new Map(), colors: new Map(), canvas: [255, 255, 255, 1] };
 export const BarContrastContext = createContext<BarContrastData>(emptyContrast);
+export const DEFAULT_PARENT_BAR_COLOR = 'var(--gantt-parent-bar-default-color, #782fc4)';
 const over = (foreground: RGBA, background: RGBA): RGBA => {
   const a = foreground[3] + background[3] * (1 - foreground[3]);
   if (!a) return [0, 0, 0, 0];
@@ -68,13 +69,15 @@ export function useBarContrast(root: React.RefObject<HTMLDivElement | null>, tas
       if (!probe.style.backgroundColor) return null;
       return readColor(getComputedStyle(probe).backgroundColor);
     };
-    const candidates = new Set<string>(['var(--gantt-task-bar-default-color)', '#782FC4', 'var(--gantt-progress-accepted, #22c55e)', 'var(--gantt-progress-completed, #fbbf24)', 'var(--gantt-expired-color)', 'var(--gantt-critical-path-color, #dc2626)']);
+    const candidates = new Set<string>(['var(--gantt-task-bar-default-color)', DEFAULT_PARENT_BAR_COLOR, 'var(--gantt-progress-accepted, #22c55e)', 'var(--gantt-progress-completed, #fbbf24)', 'var(--gantt-expired-color)', 'var(--gantt-critical-path-color, #dc2626)']);
     for (const task of tasks) {
-      if (task.color) candidates.add(task.color);
+      if (task.color) {
+        candidates.add(task.color);
+        candidates.add(`color-mix(in srgb, ${task.color} 40%, black)`);
+      }
       for (const activity of task.activities ?? []) if (activity.color) candidates.add(activity.color);
-      const parent = task.color || '#782FC4';
-      candidates.add(`color-mix(in srgb, ${parent} 40%, black)`);
     }
+    candidates.add(`color-mix(in srgb, ${DEFAULT_PARENT_BAR_COLOR} 40%, black)`);
     candidates.add('color-mix(in srgb, var(--gantt-expired-color) 40%, black)');
     candidates.add('color-mix(in srgb, var(--gantt-task-bar-default-color) 40%, black)');
     candidates.add('color-mix(in srgb, var(--gantt-critical-path-color, #dc2626) 40%, black)');

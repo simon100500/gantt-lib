@@ -12,7 +12,7 @@ import { isTaskParent, getChildren, getBusinessDaysCount, DAY_MS } from '../../c
 import type { Task } from '../GanttChart';
 import type { GanttScheduleIntent, ActivityTooltipContext } from '../../types';
 import { activityOwnerKey, type TaskPreviewPositionStore, type ActivityPreviewStore, type ActivityBlockStore, type ActivityDragOwner, type ActivityActivationStore } from '../GanttChart/previewStore';
-import { BarContrastContext, darkBarLabelStyle } from '../GanttChart/useBarContrast';
+import { BarContrastContext, DEFAULT_PARENT_BAR_COLOR, darkBarLabelStyle } from '../GanttChart/useBarContrast';
 import { TaskDependencyPort, type DependencyPortPointerDown } from './TaskDependencyPort';
 import './TaskRow.css';
 
@@ -70,6 +70,8 @@ const formatCompositePreviewDate = (date: Date): string => {
 // ACTIVITY_LINKS: Bars and gestures live here; all activity dependency overlays are owned by GanttChart.
 // PURPOSE: Render one Gantt task row, including its bar, scheduling affordances, and optional external labels.
 // SCOPE: Calculate task geometry, render themeable task affordances, plain in-bar labels, duration/progress/name/date labels and fixed-boundary markers, and preserve drag/dependency interactions with optional deferred cascade preview.
+// INPUTS: Task data including explicit colors, inherited default work and summary bar colors, and chart presentation and scheduling props.
+// OUTPUTS: Task and summary bar styling, labels and gestures; default colors are sourced from CSS.
 // DEPENDS: core scheduling, geometry, useTaskDrag, GanttChart presentation props.
 // LINKS: M-SCHEDULE, GanttChart, type-TaskRowProps, fn-formatDateRangeLabel
 // ROLE: RUNTIME
@@ -262,7 +264,6 @@ const arePropsEqual = (prevProps: TaskRowProps, nextProps: TaskRowProps) => {
  */
 const TaskRow: React.FC<TaskRowProps> = React.memo(
   ({ task, monthStart, dayWidth, rowHeight, onTasksChange, onScheduleIntent, onDragStateChange, rowIndex, allTasks, enableAutoSchedule, disableConstraints, deferCascadePreview = false, overridePosition, previewPositionStore, activityPreviewStore, activityBlockStore, activityDragOwner, activityActivationStore, activityClickToDrag = false, activityActivationMode = 'none', showActivityLinks = true, showActivityLag = true, activityTooltip, horizontalWindow, onCascadeProgress, onCascade, divider, highlightExpiredTasks, isCritical = false, showBaseline = false, isFilterMatch = false, businessDays, customDays, isWeekend, disableTaskDrag = false, disableDependencyEditing = false, onDependencyPortPointerDown, isDependencyDragActive = false, viewMode = 'day', showTaskDateLabels = true, showTaskNames = true, showCompositeSegments: showCompositeSegmentsProp = true, onCompositeToggle, compactDetail = false, compositeParentColor, compositeExpanded = false }) => {
-    const defaultParentBarColor = '#782FC4';
     const { edges: contrastEdges, colors: contrastColors, canvas: contrastCanvas } = useContext(BarContrastContext);
     const [showCompositePreview, setShowCompositePreview] = useState(false);
     const [compositePreviewPosition, setCompositePreviewPosition] = useState<{ left: number; top: number } | null>(null);
@@ -366,23 +367,23 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
           : 'var(--gantt-progress-completed, #fbbf24)';   // Yellow for completed (not accepted)
       }
       // Darker shade using color-mix() with task color or default
-      const baseColor = task.color || 'var(--gantt-task-bar-default-color)';
+      const baseColor = task.color || (isVisualParent ? DEFAULT_PARENT_BAR_COLOR : 'var(--gantt-task-bar-default-color)');
       return `color-mix(in srgb, ${baseColor} 40%, black)`;
-    }, [isCritical, isExpired, progressWidth, task.accepted, task.color]);
+    }, [isCritical, isExpired, isVisualParent, progressWidth, task.accepted, task.color]);
 
     const externalTaskNameColor = useMemo(() => {
       if (isExpired) {
         return 'color-mix(in srgb, var(--gantt-expired-color) 40%, black)';
       }
       const baseColor = isVisualParent
-        ? (task.color || defaultParentBarColor)
+        ? (task.color || DEFAULT_PARENT_BAR_COLOR)
         : (task.color || 'var(--gantt-task-bar-default-color)');
       return `color-mix(in srgb, ${baseColor} 40%, black)`;
-    }, [defaultParentBarColor, isCritical, isExpired, isVisualParent, task.color]);
+    }, [isExpired, isVisualParent, task.color]);
 
     // At 100% progress, tint the bar itself instead of rendering a fill overlay.
     const barStyle = useMemo(() => {
-      const parentBarColor = task.color || defaultParentBarColor;
+      const parentBarColor = task.color || DEFAULT_PARENT_BAR_COLOR;
       if (isCritical && !isExpired) {
         const c = criticalBarColor;
         if (isVisualParent) {
@@ -403,9 +404,9 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
         return { backgroundColor: progressColor };
       }
       return { backgroundColor: barColor };
-    }, [isCritical, defaultParentBarColor, isExpired, isVisualParent, progressWidth, barColor, progressColor, task.color]);
+    }, [isCritical, isExpired, isVisualParent, progressWidth, barColor, progressColor, task.color]);
 
-    const actualBarColor = String(barStyle.backgroundColor ?? (isVisualParent ? task.color || defaultParentBarColor : barColor));
+    const actualBarColor = String(barStyle.backgroundColor ?? (isVisualParent ? task.color || DEFAULT_PARENT_BAR_COLOR : barColor));
     const taskBarEdge = contrastEdges.get(actualBarColor);
     const taskFill = contrastColors.get(actualBarColor);
     const taskProgressFill = progressWidth > 0 && progressWidth < 100 ? contrastColors.get(progressColor) : undefined;
@@ -1420,7 +1421,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
           {compactDetail && !milestone && (
             <span
               className="gantt-tr-externalDuration gantt-tr-durationBeforeBar gantt-tr-compositeDuration"
-              style={{ left: `${visualLeft - 46}px`, color: `var(--gantt-task-label-color, ${isParent ? (task.color || defaultParentBarColor) : barColor})` }}
+              style={{ left: `${visualLeft - 46}px`, color: `var(--gantt-task-label-color, ${isParent ? (task.color || DEFAULT_PARENT_BAR_COLOR) : barColor})` }}
             >
               {isVisualParent ? getChildCountLabel(childCount) : `${durationDays} д`}
             </span>
@@ -1430,7 +1431,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
             className="gantt-tr-rightLabels"
             style={{
               left: `${visualLeft + Math.max(visualWidth, 20) - Math.min(6, Math.max(visualWidth, 20) / 2) + 8}px`,
-              color: `var(--gantt-task-label-color, ${isParent ? (task.color || defaultParentBarColor) : barColor})`,
+              color: `var(--gantt-task-label-color, ${isParent ? (task.color || DEFAULT_PARENT_BAR_COLOR) : barColor})`,
             }}
           >
             {!compactDetail && !showDurationInside && !milestone && (

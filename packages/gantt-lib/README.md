@@ -543,6 +543,7 @@ Override these CSS variables to customize the appearance. Set theme variables on
 
   /* Task Bar Styling */
   --gantt-task-bar-default-color: #3b82f6;
+  --gantt-parent-bar-default-color: #782fc4; /* Суммарные полосы без собственного цвета */
   --gantt-task-bar-text-color: #ffffff;
   --gantt-task-bar-border-radius: 4px;
   --gantt-task-bar-height: 24px;
