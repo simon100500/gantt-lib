@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify default, explicit and status-driven task bar colors.
-// SCOPE: Task and summary bar fill selection and summary progress tint.
+// SCOPE: Task and summary bar fills, status precedence and overdue clipping during a preview.
 // INPUTS: Task rows, hierarchy, progress and critical/expired state.
 // OUTPUTS: Assertions on the rendered chart styles.
 // END_MODULE_CONTRACT
@@ -125,5 +125,45 @@ describe('TaskRow critical path bar styling', () => {
     const coloredParent = { ...parent, color: '#236645' };
     rerender(<TaskRow {...props} task={coloredParent} allTasks={[coloredParent, child]} />);
     expect(bar.style.getPropertyValue('--gantt-parent-bar-color')).toBe(coloredParent.color);
+  });
+});
+
+describe('Overdue segment ending at today', () => {
+  const props = {
+    monthStart: new Date(Date.UTC(2026, 1, 1)),
+    dayWidth: 40,
+    rowHeight: 40,
+    highlightExpiredTasks: true,
+    overdueCutoff: 560,
+  };
+
+  it('paints from the end of actual progress to the current-day coordinate', () => {
+    const task = makeTask({ id: 'ongoing', startDate: '2026-02-11', endDate: '2026-02-20', progress: 20, color: '#236645' });
+    const { container, rerender } = render(<TaskRow {...props} task={task} />);
+
+    const bar = getBar(container);
+    expect(bar.style.backgroundColor).toBe('rgb(35, 102, 69)');
+    expect(bar.style.backgroundImage).toBe('linear-gradient(to right, transparent 20%, var(--gantt-expired-color) 20% 160px, transparent 160px)');
+
+    rerender(<TaskRow {...props} task={task} overridePosition={{ left: 480, width: 400 }} />);
+    expect(bar.style.backgroundImage).toBe('');
+    rerender(<TaskRow {...props} task={task} overridePosition={{ left: 440, width: 400 }} />);
+    expect(bar.style.backgroundImage).toContain('20% 120px');
+  });
+
+  it('clamps an unfinished past task to its end and skips work on track or in the future', () => {
+    const past = makeTask({ id: 'past', startDate: '2026-02-01', endDate: '2026-02-04', progress: 25 });
+    const { container, rerender } = render(<TaskRow {...props} task={past} />);
+    expect(getBar(container).style.backgroundImage).toContain('25% 160px');
+
+    const onTrack = makeTask({ id: 'on-track', startDate: '2026-02-11', endDate: '2026-02-20', progress: 40 });
+    rerender(<TaskRow {...props} task={onTrack} />);
+    expect(getBar(container).style.backgroundImage).toBe('');
+    rerender(<TaskRow {...props} task={{ ...past, progress: 100 }} />);
+    expect(getBar(container).style.backgroundImage).toBe('');
+    rerender(<TaskRow {...props} task={makeTask({ id: 'future', startDate: '2026-02-16', endDate: '2026-02-20' })} />);
+    expect(getBar(container).style.backgroundImage).toBe('');
+    rerender(<TaskRow {...props} task={past} highlightExpiredTasks={false} />);
+    expect(getBar(container).style.backgroundImage).toBe('');
   });
 });

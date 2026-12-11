@@ -10,6 +10,7 @@
 // GRID_DURATION: A duration-column batch carries its semantic resize intent separately from the draft boundaries.
 // GRID_ROW_ACTIONS: Forward selected-cell paste requests and share keyboard branch moves with task-list menu commands.
 // GRID_ROW_DELETE: Send a selected range's unlocked task IDs to the host in one deletion callback.
+// OVERDUE: The optional until-today style clips overdue fills at the chart's current-day coordinate.
 // PLANNING_RANGE: Choosing a date for an open task with a duration completes its range using the project calendar.
 // INSERTION: Both panes derive row positions from the actual task list. Adding a task emits an empty row before its name cell is edited.
 // END_MODULE_CONTRACT
@@ -17,7 +18,7 @@
 import { BarContrastContext, useBarContrast } from './useBarContrast';
 import React, { useMemo, useCallback, useRef, useState, useEffect, useImperativeHandle, forwardRef } from 'react';
 import { getDateRangeDays, getMultiMonthDays, createCustomDayPredicate, getTodayLocalUtcDate, parseUTCDate, type CustomDayConfig, type CustomDayPredicateConfig } from '../../utils/dateUtils';
-import { calculateGridWidth } from '../../utils/geometry';
+import { calculateGridWidth, calculateTaskBar } from '../../utils/geometry';
 import { activityLanesExtraHeight, computeActivityLanes } from '../../utils/activities';
 import {
   validateDependencies,
@@ -552,6 +553,8 @@ interface TaskChartSharedProps<TTask extends Task = Task> {
   disableDependencyEditing?: boolean;
   /** Highlight expired/overdue tasks with red background (default: false) */
   highlightExpiredTasks?: boolean;
+  /** Show the whole overdue work bar or only its unfinished elapsed portion (default: 'full'). */
+  expiredHighlightMode?: 'full' | 'until-today';
   /** Show baseline lines below task bars when baseline dates are present (default: false) */
   showBaseline?: boolean;
   /** Create a task-list row immediately. The name is initially empty and edits use onTasksChange. */
@@ -856,6 +859,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     disableTaskNameEditing = false,
     disableDependencyEditing = false,
     highlightExpiredTasks = false,
+    expiredHighlightMode = 'full',
     showBaseline = false,
     onAdd,
     onDelete,
@@ -1366,10 +1370,12 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     return `calc(${containerHeight} - ${timelineHeaderHeight}px)`;
   }, [containerHeight, isPlanFactMode, isTableMatrixMode, timelineHeaderHeight]);
 
-  const todayIndex = useMemo(() => {
-    const today = getTodayLocalUtcDate();
-    return dateRange.findIndex(day => day.getTime() === today.getTime());
-  }, [dateRange]);
+  const today = getTodayLocalUtcDate();
+  const todayTime = today.getTime();
+  const todayIndex = useMemo(() => dateRange.findIndex(day => day.getTime() === todayTime), [dateRange, todayTime]);
+  const overdueCutoff = highlightExpiredTasks && expiredHighlightMode === 'until-today'
+    ? calculateTaskBar(today, today, monthStart, dayWidth).left
+    : undefined;
   // Only render TodayIndicator if today is in the visible date range
   const todayInRange = todayIndex !== -1;
 
@@ -3252,6 +3258,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                         onCascade={handleCascade as (cascadedTasks: Task[]) => void}
                         onScheduleIntent={onScheduleIntent}
                         highlightExpiredTasks={highlightExpiredTasks}
+                        overdueCutoff={overdueCutoff}
                         showBaseline={showBaseline}
                         isFilterMatch={isFilterMatch}
                         isCritical={criticalTaskIds.has(task.id)}

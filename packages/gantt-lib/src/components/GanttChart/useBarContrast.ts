@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Resolve chart colors once per theme/data change and flag bar fills that blend into the canvas.
-// SCOPE: Cache browser-resolved colors for dark-canvas boundaries and plain label contrast across base and progress fills.
+// SCOPE: Cache browser-resolved colors for dark-canvas boundaries and plain label contrast across base, progress and overdue fills.
 // INPUTS: Chart root, task colors, inherited work and summary bar defaults, and ancestor theme attributes.
 // OUTPUTS: Boundary choices and resolved colors keyed by original CSS expressions; no per-row DOM measurements.
 // END_MODULE_CONTRACT
@@ -31,10 +31,11 @@ const contrast = (a: RGBA, b: RGBA): number => {
 
 export const needsBarOutline = (fill: RGBA, canvas: RGBA): boolean => contrast(over(fill, canvas), canvas) < 3;
 
-export function darkBarLabelStyle(fill: RGBA, progress: RGBA | undefined, canvas: RGBA): { color?: string; shadow?: string } {
+export function darkBarLabelStyle(fill: RGBA, progress: RGBA | undefined, canvas: RGBA, overdue?: RGBA): { color?: string; shadow?: string } {
   if (luminance(canvas) >= 0.18) return {};
   const base = over(fill, canvas);
   const surfaces = progress ? [base, over(progress, base)] : [base];
+  if (overdue) surfaces.push(over(overdue, base));
   const white: RGBA = [255, 255, 255, 1], dark: RGBA = [17, 17, 17, 1];
   const whiteMin = Math.min(...surfaces.map(surface => contrast(white, surface)));
   const darkMin = Math.min(...surfaces.map(surface => contrast(dark, surface)));

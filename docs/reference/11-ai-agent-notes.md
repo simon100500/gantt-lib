@@ -87,9 +87,9 @@ const tasks: Task[] = [
 
 **Expired tasks highlight**
 - Enable with `highlightExpiredTasks={true}` prop.
-- An expired task is one where today is within the task's date range AND progress is less than the elapsed percentage.
-- Expired tasks render with the `--gantt-expired-color` background (default: red #ef4444).
-- The progress bar for expired tasks displays in a darker red color.
+- A task is behind schedule when recorded progress is lower than the elapsed share of its scheduled duration.
+- The default style uses `--gantt-expired-color` with a darker tint over recorded progress.
+- `expiredHighlightMode="until-today"` colors the unfinished span up to the Today line, capped at the end of the bar.
 
 **Progress bar states summary**
 

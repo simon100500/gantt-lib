@@ -1,7 +1,14 @@
 'use client';
+// START_MODULE_CONTRACT
+// PURPOSE: Draw the current-day line at the chart's calendar coordinate.
+// SCOPE: Indicator position and hover label.
+// INPUTS: Calendar origin, day width and optional hover callbacks.
+// OUTPUTS: Visual line positioned using the same geometry as task bars.
+// END_MODULE_CONTRACT
 
-import React, { useMemo } from 'react';
-import { getDayOffset, getTodayLocalUtcDate } from '../../utils/dateUtils';
+import React from 'react';
+import { getTodayLocalUtcDate } from '../../utils/dateUtils';
+import { calculateTaskBar } from '../../utils/geometry';
 import './TodayIndicator.css';
 
 export interface TodayIndicatorProps {
@@ -24,12 +31,7 @@ export interface TodayIndicatorProps {
 const TodayIndicator: React.FC<TodayIndicatorProps> = ({ monthStart, dayWidth, onHover, onHoverEnd }) => {
   const todayLocal = getTodayLocalUtcDate();
 
-  // Calculate position based on offset from monthStart
-  // The parent GanttChart component handles the date range check via todayInRange
-  const position = useMemo(() => {
-    const offset = getDayOffset(todayLocal, monthStart);
-    return Math.round(offset * dayWidth);
-  }, [monthStart, dayWidth, todayLocal]);
+  const { left: position } = calculateTaskBar(todayLocal, todayLocal, monthStart, dayWidth);
   const todayLabel = `${String(todayLocal.getUTCDate()).padStart(2, '0')}.${String(todayLocal.getUTCMonth() + 1).padStart(2, '0')}.${String(todayLocal.getUTCFullYear()).slice(-2)} — Сегодня`;
 
   // Allow negative positions (today before monthStart) - parent handles visibility

@@ -677,11 +677,13 @@
 
 .gantt-tr-parentBar::before {
   left: 0;
+  background-color: var(--gantt-parent-bar-start-fill, var(--gantt-parent-bar-color, #333333));
   clip-path: polygon(0 0, 100% 0, 60% 100%, 0 100%);
 }
 
 .gantt-tr-parentBar::after {
   right: 0;
+  background-color: var(--gantt-parent-bar-end-fill, var(--gantt-parent-bar-color, #333333));
   clip-path: polygon(0 0, 100% 0, 100% 100%, 40% 100%);
 }
 

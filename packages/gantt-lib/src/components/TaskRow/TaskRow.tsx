@@ -18,6 +18,7 @@ import './TaskRow.css';
 
 // Минимальный шаг между отсечками состава: реже — рисками мельчим.
 const COMPOSITE_SEGMENT_CUT_MIN_PX = 10;
+const EXPIRED_BAR_COLOR = 'var(--gantt-expired-color)';
 
 type ActivityDragMode = 'move' | 'resize-left' | 'resize-right';
 
@@ -72,6 +73,7 @@ const formatCompositePreviewDate = (date: Date): string => {
 // SCOPE: Calculate task geometry, render themeable task affordances, plain in-bar labels, duration/progress/name/date labels and fixed-boundary markers, and preserve drag/dependency interactions with optional deferred cascade preview.
 // INPUTS: Task data including explicit colors, inherited default work and summary bar colors, and chart presentation and scheduling props.
 // OUTPUTS: Task and summary bar styling, labels and gestures; default colors are sourced from CSS.
+// OVERDUE: The chart cutoff clips the overdue fill between recorded progress and the current-day line.
 // DEPENDS: core scheduling, geometry, useTaskDrag, GanttChart presentation props.
 // LINKS: M-SCHEDULE, GanttChart, type-TaskRowProps, fn-formatDateRangeLabel
 // ROLE: RUNTIME
@@ -143,6 +145,8 @@ export interface TaskRowProps {
   divider?: 'top' | 'bottom';
   /** Highlight expired/overdue tasks with red background */
   highlightExpiredTasks?: boolean;
+  /** Current-day x coordinate for split rendering. Undefined preserves the whole-bar style. */
+  overdueCutoff?: number;
   /** Show baseline line below the task bar */
   showBaseline?: boolean;
   /** Whether this row matches the active filter highlight */
@@ -234,6 +238,7 @@ const arePropsEqual = (prevProps: TaskRowProps, nextProps: TaskRowProps) => {
     prevProps.task.synced === nextProps.task.synced &&
     prevProps.task.divider === nextProps.task.divider &&
     prevProps.highlightExpiredTasks === nextProps.highlightExpiredTasks &&
+    prevProps.overdueCutoff === nextProps.overdueCutoff &&
     prevProps.isCritical === nextProps.isCritical &&
     prevProps.showBaseline === nextProps.showBaseline &&
     prevProps.onCompositeToggle === nextProps.onCompositeToggle &&
@@ -263,7 +268,7 @@ const arePropsEqual = (prevProps: TaskRowProps, nextProps: TaskRowProps) => {
  * The task bar is positioned absolutely based on start/end dates.
  */
 const TaskRow: React.FC<TaskRowProps> = React.memo(
-  ({ task, monthStart, dayWidth, rowHeight, onTasksChange, onScheduleIntent, onDragStateChange, rowIndex, allTasks, enableAutoSchedule, disableConstraints, deferCascadePreview = false, overridePosition, previewPositionStore, activityPreviewStore, activityBlockStore, activityDragOwner, activityActivationStore, activityClickToDrag = false, activityActivationMode = 'none', showActivityLinks = true, showActivityLag = true, activityTooltip, horizontalWindow, onCascadeProgress, onCascade, divider, highlightExpiredTasks, isCritical = false, showBaseline = false, isFilterMatch = false, businessDays, customDays, isWeekend, disableTaskDrag = false, disableDependencyEditing = false, onDependencyPortPointerDown, isDependencyDragActive = false, viewMode = 'day', showTaskDateLabels = true, showTaskNames = true, showCompositeSegments: showCompositeSegmentsProp = true, onCompositeToggle, compactDetail = false, compositeParentColor, compositeExpanded = false }) => {
+  ({ task, monthStart, dayWidth, rowHeight, onTasksChange, onScheduleIntent, onDragStateChange, rowIndex, allTasks, enableAutoSchedule, disableConstraints, deferCascadePreview = false, overridePosition, previewPositionStore, activityPreviewStore, activityBlockStore, activityDragOwner, activityActivationStore, activityClickToDrag = false, activityActivationMode = 'none', showActivityLinks = true, showActivityLag = true, activityTooltip, horizontalWindow, onCascadeProgress, onCascade, divider, highlightExpiredTasks, overdueCutoff, isCritical = false, showBaseline = false, isFilterMatch = false, businessDays, customDays, isWeekend, disableTaskDrag = false, disableDependencyEditing = false, onDependencyPortPointerDown, isDependencyDragActive = false, viewMode = 'day', showTaskDateLabels = true, showTaskNames = true, showCompositeSegments: showCompositeSegmentsProp = true, onCompositeToggle, compactDetail = false, compositeParentColor, compositeExpanded = false }) => {
     const { edges: contrastEdges, colors: contrastColors, canvas: contrastCanvas } = useContext(BarContrastContext);
     const [showCompositePreview, setShowCompositePreview] = useState(false);
     const [compositePreviewPosition, setCompositePreviewPosition] = useState<{ left: number; top: number } | null>(null);
@@ -315,7 +320,8 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
     const isExpired = useMemo(() => {
       if (!highlightExpiredTasks) return false;
       return isTaskExpired(normalizedTask);
-    }, [normalizedTask.startDate, normalizedTask.endDate, normalizedTask.progress, highlightExpiredTasks]);
+    }, [normalizedTask.startDate, normalizedTask.endDate, normalizedTask.progress, highlightExpiredTasks, overdueCutoff]);
+    const tintWholeBar = isExpired && (overdueCutoff === undefined || milestone);
 
     // Calculate task bar position and dimensions
     const { left, width } = useMemo(
@@ -339,8 +345,8 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
     // repaint; disable the highlightExpiredTasks toggle in the UI to see the
     // clean critical red.
     const criticalBarColor = 'var(--gantt-critical-path-color, #dc2626)';
-    const barColor = isExpired
-      ? 'var(--gantt-expired-color)'
+    const barColor = tintWholeBar
+      ? EXPIRED_BAR_COLOR
       : isCritical
         ? criticalBarColor
         : (task.color || 'var(--gantt-task-bar-default-color)');
@@ -353,7 +359,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
 
     // Determine progress color based on completion status
     const progressColor = useMemo(() => {
-      if (isExpired) {
+      if (tintWholeBar) {
         // Dark red for expired tasks
         return 'color-mix(in srgb, var(--gantt-expired-color) 40%, black)';
       }
@@ -369,22 +375,22 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
       // Darker shade using color-mix() with task color or default
       const baseColor = task.color || (isVisualParent ? DEFAULT_PARENT_BAR_COLOR : 'var(--gantt-task-bar-default-color)');
       return `color-mix(in srgb, ${baseColor} 40%, black)`;
-    }, [isCritical, isExpired, isVisualParent, progressWidth, task.accepted, task.color]);
+    }, [isCritical, tintWholeBar, isVisualParent, progressWidth, task.accepted, task.color]);
 
     const externalTaskNameColor = useMemo(() => {
-      if (isExpired) {
+      if (tintWholeBar) {
         return 'color-mix(in srgb, var(--gantt-expired-color) 40%, black)';
       }
       const baseColor = isVisualParent
         ? (task.color || DEFAULT_PARENT_BAR_COLOR)
         : (task.color || 'var(--gantt-task-bar-default-color)');
       return `color-mix(in srgb, ${baseColor} 40%, black)`;
-    }, [isExpired, isVisualParent, task.color]);
+    }, [tintWholeBar, isVisualParent, task.color]);
 
     // At 100% progress, tint the bar itself instead of rendering a fill overlay.
     const barStyle = useMemo(() => {
       const parentBarColor = task.color || DEFAULT_PARENT_BAR_COLOR;
-      if (isCritical && !isExpired) {
+      if (isCritical && !tintWholeBar) {
         const c = criticalBarColor;
         if (isVisualParent) {
           return { backgroundColor: c, '--gantt-parent-bar-color': c } as React.CSSProperties;
@@ -393,7 +399,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
       }
       if (isVisualParent) {
         if (progressWidth >= 100) {
-          const c = isExpired
+          const c = tintWholeBar
             ? 'color-mix(in srgb, var(--gantt-expired-color) 40%, black)'
             : `color-mix(in srgb, ${parentBarColor} 40%, black)`;
           return { backgroundColor: c, '--gantt-parent-bar-color': c } as React.CSSProperties;
@@ -404,14 +410,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
         return { backgroundColor: progressColor };
       }
       return { backgroundColor: barColor };
-    }, [isCritical, isExpired, isVisualParent, progressWidth, barColor, progressColor, task.color]);
-
-    const actualBarColor = String(barStyle.backgroundColor ?? (isVisualParent ? task.color || DEFAULT_PARENT_BAR_COLOR : barColor));
-    const taskBarEdge = contrastEdges.get(actualBarColor);
-    const taskFill = contrastColors.get(actualBarColor);
-    const taskProgressFill = progressWidth > 0 && progressWidth < 100 ? contrastColors.get(progressColor) : undefined;
-    const taskLabel = taskFill && (progressWidth === 0 || progressWidth === 100 || taskProgressFill)
-      ? darkBarLabelStyle(taskFill, taskProgressFill, contrastCanvas) : {};
+    }, [isCritical, tintWholeBar, isVisualParent, progressWidth, barColor, progressColor, task.color]);
 
     // Handle drag end - call onTasksChange with updated task
     const handleDragEnd = (result: { id: string; startDate: Date; endDate: Date; updatedDependencies?: Task['dependencies'] }) => {
@@ -495,6 +494,23 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
     }, [displayLeft, dayWidth, milestoneGeometry.size]);
     const visualLeft = milestone ? displayMilestoneGeometry.left : displayLeft;
     const visualWidth = milestone ? displayMilestoneGeometry.size : displayWidth;
+    // Clip against the actual painted bar, including its position during a drag.
+    const elapsedWidth = isExpired && !milestone && overdueCutoff !== undefined
+      ? Math.min(visualWidth, overdueCutoff - visualLeft)
+      : 0;
+    const showOverdueSegment = elapsedWidth > visualWidth * progressWidth / 100;
+    const overdueStyle = showOverdueSegment ? {
+      backgroundImage: `linear-gradient(to right, transparent ${progressWidth}%, ${EXPIRED_BAR_COLOR} ${progressWidth}% ${elapsedWidth}px, transparent ${elapsedWidth}px)`,
+      '--gantt-parent-bar-start-fill': progressWidth === 0 ? EXPIRED_BAR_COLOR : undefined,
+      '--gantt-parent-bar-end-fill': elapsedWidth === visualWidth ? EXPIRED_BAR_COLOR : undefined,
+    } as React.CSSProperties : undefined;
+    const actualBarColor = String(barStyle.backgroundColor ?? (isVisualParent ? task.color || DEFAULT_PARENT_BAR_COLOR : barColor));
+    const taskBarEdge = contrastEdges.get(actualBarColor) ?? (showOverdueSegment ? contrastEdges.get(EXPIRED_BAR_COLOR) : undefined);
+    const taskFill = contrastColors.get(actualBarColor);
+    const taskProgressFill = progressWidth > 0 && progressWidth < 100 ? contrastColors.get(progressColor) : undefined;
+    const overdueFill = showOverdueSegment ? contrastColors.get(EXPIRED_BAR_COLOR) : undefined;
+    const taskLabel = taskFill && (progressWidth === 0 || progressWidth === 100 || taskProgressFill)
+      ? darkBarLabelStyle(taskFill, taskProgressFill, contrastCanvas, overdueFill) : {};
     const compositeSegments = useMemo(() => {
       if (!task.composite || width <= 0) return [];
       // Порядок состава не меняем: обходим детей в порядке списка, при наслоении
@@ -1183,6 +1199,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
             style={{
               left: `${visualLeft}px`,
               ...barStyle,
+              ...overdueStyle,
               ...(taskLabel.color ? { '--gantt-auto-bar-label-color': taskLabel.color } as React.CSSProperties : {}),
               ...(taskLabel.shadow ? { '--gantt-auto-bar-label-shadow': taskLabel.shadow } as React.CSSProperties : {}),
               ...(taskBarEdge ? { '--gantt-conditional-bar-outline': taskBarEdge } as React.CSSProperties : {}),
