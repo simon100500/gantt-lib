@@ -30,6 +30,7 @@ Override these in any global CSS file to customize the chart appearance. All ove
 | `--gantt-today-indicator-width` | `2px` | Width of the vertical "today" line |
 | `--gantt-container-border-radius` | `0px` | Border radius of the chart container element |
 | `--gantt-parent-bar-color` | `#782fc4` | Color of parent task bars (gradient top section) |
+| `--gantt-parent-progress-lighten` | `0%` | Share of white blended into the progress fill of parent bars and their tips |
 | `--gantt-parent-bar-height` | `20px` | Height of parent task bar top section |
 | `--gantt-parent-bar-radius` | `8px` | Corner radius of parent task bar top section |
 | `--gantt-parent-ear-depth` | `6px` | Depth of trapezoid "ear" extensions on parent bars |

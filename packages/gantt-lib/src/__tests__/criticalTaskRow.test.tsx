@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify default, explicit and status-driven task bar colors.
-// SCOPE: Task and summary fills, status precedence, overdue clipping and full coverage at compact scales.
+// SCOPE: Task and summary fills, shared bracket progress, status precedence, overdue clipping and compact scales.
 // INPUTS: Task rows, hierarchy, progress and critical/expired state.
 // OUTPUTS: Assertions on the rendered chart styles.
 // END_MODULE_CONTRACT
@@ -120,7 +120,9 @@ describe('TaskRow critical path bar styling', () => {
     const defaultColor = 'var(--gantt-parent-bar-default-color, #782fc4)';
     const bar = getBar(container);
     expect(bar.style.getPropertyValue('--gantt-parent-bar-color')).toBe(defaultColor);
-    expect(bar.querySelector<HTMLElement>('.gantt-tr-progressBar')?.style.backgroundColor).toContain(defaultColor);
+    expect(bar.style.getPropertyValue('--gantt-parent-progress-width')).toBe('50%');
+    expect(bar.style.getPropertyValue('--gantt-parent-progress-color')).toContain(defaultColor);
+    expect(bar.querySelector('.gantt-tr-progressBar')).toBeNull();
 
     const coloredParent = { ...parent, color: '#236645' };
     rerender(<TaskRow {...props} task={coloredParent} allTasks={[coloredParent, child]} />);
@@ -173,5 +175,16 @@ describe('Overdue segment ending at today', () => {
     const bar = getBar(container);
     expect(bar.style.width).toBe('10px');
     expect(bar.style.backgroundImage).toBe('linear-gradient(to right, transparent 0%, var(--gantt-expired-color) 0% 100%, transparent 100%)');
+  });
+
+  it('uses the animated progress boundary in the summary overdue paint', () => {
+    const parent = makeTask({ id: 'group', startDate: '2026-02-11', endDate: '2026-02-20', progress: 10 });
+    const child = makeTask({ id: 'work', parentId: 'group', startDate: '2026-02-11', endDate: '2026-02-20' });
+    const { container } = render(<TaskRow {...props} task={parent} allTasks={[parent, child]} />);
+    const bar = getBar(container);
+    expect(bar.style.getPropertyValue('--gantt-parent-progress-width')).toBe('10%');
+    expect(bar.style.getPropertyValue('--gantt-parent-overdue-paint')).toBe(
+      'linear-gradient(to right, transparent var(--gantt-parent-progress-width), var(--gantt-expired-color) var(--gantt-parent-progress-width) 160px, transparent 160px)',
+    );
   });
 });

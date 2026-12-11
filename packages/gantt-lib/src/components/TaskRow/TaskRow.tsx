@@ -74,6 +74,7 @@ const formatCompositePreviewDate = (date: Date): string => {
 // INPUTS: Task data including explicit colors, inherited default work and summary bar colors, and chart presentation and scheduling props.
 // OUTPUTS: Task and summary bar styling, labels and gestures; default colors are sourced from CSS.
 // OVERDUE: Clip the overdue fill at Today or cover the full painted width when the planned end has passed.
+// SUMMARY_PAINT: Progress and overdue fills use one coordinate system across the body and both bracket tips.
 // DEPENDS: core scheduling, geometry, useTaskDrag, GanttChart presentation props.
 // LINKS: M-SCHEDULE, GanttChart, type-TaskRowProps, fn-formatDateRangeLabel
 // ROLE: RUNTIME
@@ -502,11 +503,15 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
     // Narrow bars can paint wider than the scheduled width because of label padding.
     const fullyElapsed = elapsedWidth === visualWidth;
     const overdueEnd = fullyElapsed ? '100%' : `${elapsedWidth}px`;
-    const overdueStyle = showOverdueSegment ? {
-      backgroundImage: `linear-gradient(to right, transparent ${progressWidth}%, ${EXPIRED_BAR_COLOR} ${progressWidth}% ${overdueEnd}, transparent ${overdueEnd})`,
-      '--gantt-parent-bar-start-fill': progressWidth === 0 ? EXPIRED_BAR_COLOR : undefined,
-      '--gantt-parent-bar-end-fill': fullyElapsed ? EXPIRED_BAR_COLOR : undefined,
-    } as React.CSSProperties : undefined;
+    const progressStop = isVisualParent ? 'var(--gantt-parent-progress-width)' : `${progressWidth}%`;
+    const overduePaint = showOverdueSegment
+      ? `linear-gradient(to right, transparent ${progressStop}, ${EXPIRED_BAR_COLOR} ${progressStop} ${overdueEnd}, transparent ${overdueEnd})`
+      : undefined;
+    const paintStyle = isVisualParent ? {
+      '--gantt-parent-progress-width': milestone || progressWidth >= 100 ? '0%' : `${progressWidth}%`,
+      '--gantt-parent-progress-color': milestone || progressWidth >= 100 ? undefined : progressColor,
+      '--gantt-parent-overdue-paint': overduePaint,
+    } as React.CSSProperties : { backgroundImage: overduePaint };
     const actualBarColor = String(barStyle.backgroundColor ?? (isVisualParent ? task.color || DEFAULT_PARENT_BAR_COLOR : barColor));
     const taskBarEdge = contrastEdges.get(actualBarColor) ?? (showOverdueSegment ? contrastEdges.get(EXPIRED_BAR_COLOR) : undefined);
     const taskFill = contrastColors.get(actualBarColor);
@@ -1202,7 +1207,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
             style={{
               left: `${visualLeft}px`,
               ...barStyle,
-              ...overdueStyle,
+              ...paintStyle,
               ...(taskLabel.color ? { '--gantt-auto-bar-label-color': taskLabel.color } as React.CSSProperties : {}),
               ...(taskLabel.shadow ? { '--gantt-auto-bar-label-shadow': taskLabel.shadow } as React.CSSProperties : {}),
               ...(taskBarEdge ? { '--gantt-conditional-bar-outline': taskBarEdge } as React.CSSProperties : {}),
@@ -1265,15 +1270,12 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
               }
             } : undefined}
           >
-            {!milestone && progressWidth > 0 && progressWidth < 100 && (
+            {!milestone && !isVisualParent && progressWidth > 0 && progressWidth < 100 && (
               <div
                 className="gantt-tr-progressBar"
                 style={{
                   width: `${progressWidth}%`,
                   backgroundColor: progressColor,
-                  ...(isVisualParent && {
-                    borderRadius: 'var(--gantt-parent-bar-radius, 8px) 0 0 0',
-                  }),
                 }}
               />
             )}
