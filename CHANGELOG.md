@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.8] - 2026-12-11
+
+### Fixes
+
+- Use `--gantt-parent-bar-default-color` to theme summary bars and their progress without assigning task colors or showing color markers in the task list.
+
 ## [0.200.7] - 2026-12-09
 
 ### Performance
