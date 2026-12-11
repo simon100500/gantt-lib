@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.11] - 2026-12-12
+
+### Fixes
+
+- Keep the fill of both summary bar tips aligned with the bar when progress or overdue coloring crosses a tip.
+
 ## [0.200.10] - 2026-12-11
 
 ### Fixes
