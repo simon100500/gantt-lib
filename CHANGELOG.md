@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.10] - 2026-12-11
+
+### Fixes
+
+- Cover the full painted width of short, fully elapsed bars in `until-today` mode, including any width added by bar padding.
+
 ## [0.200.9] - 2026-12-11
 
 ### Fixes
