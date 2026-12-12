@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify the plan/fact mode user interactions and shared viewport.
-// SCOPE: Numeric writes, selection, hierarchy, calendar presentation and virtualized dates.
+// SCOPE: Numeric writes, selection within and between panes, hierarchy, calendar presentation and virtualized dates.
 // INPUTS: Gantt tasks, calendar dates and simulated grid interactions.
 // OUTPUTS: Assertions on visible cells, callback payloads and navigation.
 // END_MODULE_CONTRACT
@@ -222,6 +222,31 @@ describe('plan-fact mode', () => {
     expect(firstCell.matches('[data-selected], [data-active]')).toBe(false);
     expect(lastCell.matches('[data-selected], [data-active]')).toBe(false);
     expect(container.querySelector('[data-testid^="sg-fill-"]')).toBeNull();
+  });
+
+  it('uses one selection when moving between the task list and plan/fact', () => {
+    const task = { id: 'work', name: 'Work', startDate: '2026-04-01', endDate: '2026-04-02' };
+    const { container } = render(<GanttChart tasks={[task]} mode="plan-fact" showTaskList onTasksChange={vi.fn()} />);
+    const nameCell = screen.getByTestId('sg-cell-0-name');
+    const planCell = getCell(container, 'work', '2026-04-01', 'plan');
+    const factCell = getCell(container, 'work', '2026-04-01', 'fact');
+
+    fireEvent.mouseDown(nameCell);
+    fireEvent.mouseUp(window);
+    expect(nameCell.hasAttribute('data-active')).toBe(true);
+
+    fireEvent.mouseDown(planCell);
+    fireEvent.mouseUp(window);
+    fireEvent.keyDown(planCell, { key: 'ArrowDown', shiftKey: true });
+    expect(nameCell.hasAttribute('data-active')).toBe(false);
+    expect(planCell.hasAttribute('data-active')).toBe(true);
+    expect(factCell.hasAttribute('data-selected')).toBe(true);
+
+    fireEvent.mouseDown(nameCell);
+    fireEvent.mouseUp(window);
+    expect(planCell.hasAttribute('data-active')).toBe(false);
+    expect(factCell.hasAttribute('data-selected')).toBe(false);
+    expect(nameCell.hasAttribute('data-active')).toBe(true);
   });
 
   it('clears plan/fact selection when clicking outside the matrix', () => {

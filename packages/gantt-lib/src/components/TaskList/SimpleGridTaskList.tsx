@@ -1,4 +1,5 @@
 // START_MODULE_CONTRACT
+// INPUTS: Task rows and optional selection scope shared with the plan/fact grid.
 // PURPOSE: Render the native SimpleGrid as GanttChart's task list with the full gantt-lib visual layer restored on top.
 // SCOPE: Present task rows, shared geometry, hierarchy, dependency chips and date pins; allow confirming an existing boundary for duration-based completion; create empty rows before editing their name cells; stage column visibility until explicit application.
 // INPUTS: Visible tasks and row geometry, collapsed tree state, selected dependency chip, column visibility, grid errors and host callbacks.
@@ -166,6 +167,7 @@ interface Props<TTask extends Task> {
   skeletonRowCount?: number;
   rowContentLines?: number;
   visibleRowIndices?: readonly number[];
+  selectionScope?: string;
   onRevealRow?: (index: number) => void;
   getRowScrollContainer?: () => HTMLElement | null;
   collapsed: Set<string>;
@@ -249,7 +251,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
   selectedTaskIds, onSelectedTaskIdsChange, onTaskEdit, onFixedDateChange, selectedChip, onSelectedChipChange, onScrollToTask,
   businessDays, customDays, isWeekend, highlightedTaskIds, fillParentRows, disableDependencyEditing,
   printDependencyLabels, getTaskListNamePrefixIcon, hasRightShadow, visibleRowIndices, onRevealRow,
-  onPasteOverflow, onCellPaste, getRowScrollContainer,
+  onPasteOverflow, onCellPaste, getRowScrollContainer, selectionScope,
   bodyMinHeight, skeletonRowCount = 0, rowContentLines = 1,
   onReorder, disableReorder, onAdd, enableAddTask, addTaskLabel = 'Добавить задачу', onInsertAfter,
   onDelete, onDeleteTasks, onPromote, onDemote, onUngroup, defaultTaskDurationDays, menuCommands, renderActions, renderMenu,
@@ -1469,6 +1471,7 @@ function SimpleGridTaskListInner<TTask extends Task>({
       rowHeights={heights}
       revealCell={newTaskInGrid ? { rowKey: newTaskId, columnId: 'name', edit: true } : undefined}
       visibleRowIndices={visibleRowIndices}
+      selectionScope={selectionScope}
       onRevealRow={onRevealRow}
       showRowHeaders={showRowHeaders}
       rowHeaderWidth={rowHeaderWidth}

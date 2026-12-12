@@ -16,7 +16,7 @@
 // END_MODULE_CONTRACT
 
 import { BarContrastContext, useBarContrast } from './useBarContrast';
-import React, { useMemo, useCallback, useRef, useState, useEffect, useImperativeHandle, forwardRef } from 'react';
+import React, { useMemo, useCallback, useId, useRef, useState, useEffect, useImperativeHandle, forwardRef } from 'react';
 import { getDateRangeDays, getMultiMonthDays, createCustomDayPredicate, getTodayLocalUtcDate, parseUTCDate, type CustomDayConfig, type CustomDayPredicateConfig } from '../../utils/dateUtils';
 import { calculateGridWidth, calculateTaskBar } from '../../utils/geometry';
 import { activityLanesExtraHeight, computeActivityLanes } from '../../utils/activities';
@@ -841,6 +841,8 @@ function TaskGanttChartInner<TTask extends Task = Task>(
 ) {
   const isTableMatrixMode = props.mode === 'table-matrix';
   const isPlanFactMode = props.mode === 'plan-fact';
+  const gridSelectionId = useId();
+  const planFactSelectionScope = isPlanFactMode ? gridSelectionId : undefined;
   const {
     tasks,
     rowHeight = 40,
@@ -2941,6 +2943,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
             bodyMinHeight={tableBodyMinHeight}
             skeletonRowCount={skeletonRowCount}
             visibleRowIndices={visibleTaskWindowIndices}
+            selectionScope={planFactSelectionScope}
             onRevealRow={revealGridRow}
             getRowScrollContainer={getGridScrollContainer}
           />
@@ -2997,6 +3000,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                 filterMode={filterMode}
                 visibleRowIndices={visibleTaskWindowIndices}
                 visibleDateIndices={visiblePlanFactDateIndices}
+                selectionScope={planFactSelectionScope}
                 taskRowHeights={compositeRowLayout.heights}
                 onRevealCell={revealPlanFactCell}
                 todayDateIndex={todayInRange ? todayIndex : undefined}

@@ -1,7 +1,7 @@
 
 /* START_MODULE_CONTRACT
  * PURPOSE: Style the SimpleGrid plan/fact cells and align them with the calendar.
- * SCOPE: Daily values, noneditable group rows, task highlights and calendar overlays.
+ * SCOPE: Daily values, noneditable group rows, task highlights, selection tint and calendar overlays.
  * INPUTS: Gantt theme variables and the projected plan/fact row and cell states.
  * OUTPUTS: A fixed-width daily matrix with one pair of subrows per task.
  * END_MODULE_CONTRACT */
@@ -10,6 +10,7 @@
   background: var(--gantt-cell-background, #fff);
   --gantt-pf-day-line: var(--gantt-plan-fact-day-line-color, #e2e2e2);
   --gantt-pf-row-line: var(--gantt-plan-fact-row-line-color, #9299a0);
+  --gantt-pf-selection-tint: color-mix(in srgb, var(--gantt-row-selected-border-color, #3974dc) 14%, transparent);
 }
 
 .gantt-pf-header {

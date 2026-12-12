@@ -3,7 +3,7 @@
 
 // START_MODULE_CONTRACT
 // PURPOSE: Present daily plan and fact beside the Gantt task list.
-// SCOPE: Own calendar geometry, task-to-grid projection and plan/fact presentation. SimpleGrid owns editing and selection.
+// SCOPE: Own calendar geometry, task-to-grid projection and plan/fact presentation. SimpleGrid owns editing and shares selection with the task list.
 // INPUTS: Tasks, calendar dates, row geometry, viewport windows and task callbacks.
 // OUTPUTS: Changed tasks with updated daily maps, single-cell commits and task selection.
 // END_MODULE_CONTRACT
@@ -50,6 +50,8 @@ export interface PlanFactMatrixProps<TTask extends Task = Task> {
   taskRowHeights?: readonly number[];
   /** @internal Reveal a date and task in the shared Gantt viewport. */
   onRevealCell?: (taskIndex: number, dateIndex: number) => void;
+  /** @internal Share the active selection with the task list in this chart. */
+  selectionScope?: string;
 }
 
 type PlanFactRow<TTask extends Task> = {
@@ -95,7 +97,7 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
   tasks, allTasks = tasks, dateRange, dayWidth, rowHeight, headerHeight, bodyMinHeight,
   selectedTaskId, onTaskSelect, onTasksChange, onCellCommit, highlightedTaskIds,
   filterMode = 'highlight', visibleRowIndices, visibleDateIndices, todayDateIndex, isCustomWeekend,
-  taskRowHeights, onRevealCell,
+  taskRowHeights, onRevealCell, selectionScope,
 }: PlanFactMatrixProps<TTask>) {
   const totalWidth = dateRange.length * dayWidth;
   const totalHeight = taskRowHeights?.reduce((height, next) => height + next, 0) ?? tasks.length * rowHeight;
@@ -231,6 +233,7 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
           visibleRowIndices={renderedRows}
           visibleColumnIndices={visibleDateIndices}
           onRevealCell={onRevealCell && ((rowIndex, dateIndex) => onRevealCell(Math.floor(rowIndex / 2), dateIndex))}
+          selectionScope={selectionScope}
           clearSelectionOnOutsideClick
           rowAttributes={row => ({
             'data-gantt-task-row-id': row.task.id,
@@ -245,8 +248,8 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
             </div>
           ) : null}
           onActiveRowChange={onTaskSelect && (row => onTaskSelect(row.task.id))}
-          selectionColor="var(--gantt-selection-foreground, #2563eb)"
-          selectionFill="var(--gantt-selection-background, rgba(37, 99, 235, 0.12))"
+          selectionColor="var(--gantt-row-selected-border-color, #3974dc)"
+          selectionFill="linear-gradient(var(--gantt-pf-selection-tint), var(--gantt-pf-selection-tint)), var(--sg-cell-background, transparent)"
         />}
       </div>
       {calendar.days.map((date, offset) => {

@@ -1851,31 +1851,26 @@ export function SimpleGrid<T>({
 
   // START_BLOCK_SHARED_SELECTION
   useEffect(() => {
-    if (!selectionScope) return;
-    const activatePeer = (event: Event) => {
-      const target = event.target instanceof Element ? event.target.closest('[data-sg]') : null;
-      if (!target || target === wrapperRef.current || target.getAttribute('data-sg-selection-scope') !== selectionScope) return;
+    if (!selectionScope && !clearSelectionOnOutsideClick) return;
+    const clearSelectionOutsideGrid = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Node) || wrapperRef.current?.contains(target)) return;
+      const peer = target instanceof Element ? target.closest('[data-sg]') : null;
+      const activatesPeer = selectionScope && peer?.getAttribute('data-sg-selection-scope') === selectionScope;
+      const clicksOutside = clearSelectionOnOutsideClick && active && event.type === 'mousedown'
+        && !(target instanceof Element && target.closest('[data-sg-portal]'));
+      if (!activatesPeer && !clicksOutside) return;
       if (editing && !commitEdit()) cancelEdit();
       setActive(null); setFocus(null); setGutterSelection(null); setColumnSelection(null);
       setCopiedRange(null); setDragging(false); setEditing(false); setEditError(null);
     };
-    document.addEventListener('mousedown', activatePeer, true);
-    document.addEventListener('focusin', activatePeer, true);
-    return () => { document.removeEventListener('mousedown', activatePeer, true); document.removeEventListener('focusin', activatePeer, true); };
-  }, [selectionScope, editing, commitEdit, cancelEdit]);
-  useEffect(() => {
-    if (!clearSelectionOnOutsideClick || !active) return;
-    const clearOutside = (event: MouseEvent) => {
-      if (!(event.target instanceof Node) || wrapperRef.current?.contains(event.target)) return;
-      if (event.target instanceof Element && event.target.closest('[data-sg-portal]')) return;
-      if (editing && !commitEdit()) cancelEdit();
-      setActive(null);
-      setFocus(null);
-      setCopiedRange(null);
+    document.addEventListener('mousedown', clearSelectionOutsideGrid, true);
+    document.addEventListener('focusin', clearSelectionOutsideGrid, true);
+    return () => {
+      document.removeEventListener('mousedown', clearSelectionOutsideGrid, true);
+      document.removeEventListener('focusin', clearSelectionOutsideGrid, true);
     };
-    document.addEventListener('mousedown', clearOutside, true);
-    return () => document.removeEventListener('mousedown', clearOutside, true);
-  }, [active, cancelEdit, clearSelectionOnOutsideClick, commitEdit, editing]);
+  }, [active, cancelEdit, clearSelectionOnOutsideClick, commitEdit, editing, selectionScope]);
   // END_BLOCK_SHARED_SELECTION
 
   // START_BLOCK_ROW_ACTIONS
