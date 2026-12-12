@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.12] - 2026-12-12
+
+### Changes
+
+- Move daily plan and fact editing to SimpleGrid with the shared timeline viewport and spreadsheet paste.
+- Keep plan and variance colors visible in selected ranges. Share the active selection with the task list.
+- Allow selecting and filling across section headers while keeping their cells read-only.
+
 ## [0.200.11] - 2026-12-12
 
 ### Fixes
