@@ -133,6 +133,8 @@ export interface SimpleGridColumn<T> {
   headerContent?: ReactNode;
   minWidth?: number;
   editorStyle?: (row: T) => CSSProperties;
+  /** Additional CSS class for a body cell. */
+  cellClassName?: (row: T, rowIndex: number) => string;
   placeholder?: string;
   /** Display lines inside the cell (2 enables a two-line clamp; editing stays single-line). */
   maxLines?: number;
@@ -304,6 +306,8 @@ export interface SimpleGridProps<T> {
   rowKey: (row: T) => string;
   /** The column ID is supplied for a cell edit or a single-column paste or fill. */
   onChange: (rows: T[], editedColumnId?: string) => void | boolean;
+  /** Fires after a single-cell edit or clear is accepted. */
+  onCellCommit?: (row: T, columnId: string, value: string) => void;
   /** Leave keyboard undo/redo and row history to the host. */
   externalUndoRedo?: boolean;
   /** Transient edited row, including the current draft; null when editing ends. */
@@ -427,6 +431,11 @@ export interface SimpleGridProps<T> {
   onActiveRowChange?: (row: T) => void;
   /** Row window owned by the shared Gantt viewport. */
   visibleRowIndices?: readonly number[];
+  /** Mounted columns in physical order. Cell addresses still cover the whole grid. */
+  visibleColumnIndices?: readonly number[];
+  /** Reveal a cell using the host's scroll container. */
+  onRevealCell?: (rowIndex: number, columnIndex: number) => void;
+  clearSelectionOnOutsideClick?: boolean;
   onRevealRow?: (index: number) => void;
     /** Optional detail content directly after a data row. Return null when collapsed.
      * The host owns expansion state. Details have no data-row index and are excluded

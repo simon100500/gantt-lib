@@ -91,7 +91,7 @@ import './GanttChart.css';
 // PAN_COST: Row virtualization depends on vertical position/height only, keeping row identity stable during horizontal pan.
 // PRESENTATION_INVARIANT: TaskDependency.hidden suppresses arrows/chips/print labels only; the full graph remains the input to scheduling and validation.
 // PURPOSE: Render the public Gantt chart API and adapt completed UI scheduling actions to persistence callbacks.
-// SCOPE: Render a SimpleGrid task list and emit one semantic GanttScheduleIntent; keep materialized cascades as preview/result data; select a deferred cascade preview for large charts; index parent IDs without repeated task scans; reconcile transient drag geometry with controlled task updates; control optional task date/name labels; render explicit host-scoped activity edges and chain/incoming/outgoing selection through native DependencyLines.
+// SCOPE: Render a SimpleGrid task list and plan/fact matrix on the shared Gantt viewport; emit one semantic GanttScheduleIntent; keep materialized cascades as preview/result data; select a deferred cascade preview for large charts; index parent IDs without repeated task scans; reconcile transient drag geometry with controlled task updates; control optional task date/name labels; render explicit host-scoped activity edges and chain/incoming/outgoing selection through native DependencyLines.
 // DEPENDS: TaskList, TaskRow/useTaskDrag, core scheduling preview functions.
 // INPUTS: GanttChartProps including showChart, showTaskDateLabels, showTaskNames, printDependencyLabels, and an optional exact dateRange.
 // OUTPUTS: Interactive task list/chart with configurable external task labels and print-friendly dependency text.
@@ -2607,7 +2607,7 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     }
     if (target.closest('[data-taskbar]')) return;
     if (target.closest('input, button, textarea, [contenteditable]')) return;
-    if (target.closest('.gantt-tl-overlay')) return;
+    if (target.closest('.gantt-tl-overlay, .gantt-pf-body [data-sg]')) return;
 
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -2713,6 +2713,19 @@ function TaskGanttChartInner<TTask extends Task = Task>(
     if (top < container.scrollTop) container.scrollTop = top;
     else if (bottom > container.scrollTop + viewportHeight) container.scrollTop = bottom - viewportHeight;
   }, [compositeRowLayout, timelineHeaderHeight]);
+  const revealPlanFactCell = useCallback((taskIndex: number, dateIndex: number) => {
+    revealGridRow(taskIndex);
+    const container = scrollContainerRef.current;
+    if (!container || !container.clientWidth) return;
+    const taskList = container.querySelector<HTMLElement>('.gantt-simple-grid');
+    const panelWidth = showTaskList ? taskList?.offsetWidth ?? taskListWidth : 0;
+    const pinned = container.clientWidth - panelWidth >= Math.max(96, dayWidth * 2);
+    const left = panelWidth + dateIndex * dayWidth;
+    const right = left + dayWidth;
+    const visibleLeft = container.scrollLeft + (pinned ? panelWidth : 0);
+    if (left < visibleLeft) container.scrollLeft = left - (pinned ? panelWidth : 0);
+    else if (right > container.scrollLeft + container.clientWidth) container.scrollLeft = right - container.clientWidth;
+  }, [dayWidth, revealGridRow, showTaskList, taskListWidth]);
   const handleSimpleGridChange = useCallback((nextVisible: Task[], editedColumnId?: string) => {
     const reject = (message: string) => {
       setSimpleGridError(message);
@@ -2978,12 +2991,14 @@ function TaskGanttChartInner<TTask extends Task = Task>(
                 bodyMinHeight={tableBodyMinHeight}
                 selectedTaskId={selectedTaskId}
                 onTaskSelect={handleTaskSelect}
-                onTasksChange={handleTaskChange}
+                onTasksChange={onTasksChange ? handleTaskChange : undefined}
                 onCellCommit={onPlanFactCellCommit}
                 highlightedTaskIds={taskListHighlightedTaskIds}
                 filterMode={filterMode}
                 visibleRowIndices={visibleTaskWindowIndices}
                 visibleDateIndices={visiblePlanFactDateIndices}
+                taskRowHeights={compositeRowLayout.heights}
+                onRevealCell={revealPlanFactCell}
                 todayDateIndex={todayInRange ? todayIndex : undefined}
                 isCustomWeekend={isCustomWeekend}
               />

@@ -7,6 +7,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
 //   ROW_VISIBILITY: Alt+Tilde toggles the active group without editing grid data.
+//   HOST_VIEWPORT: A host may window both axes and reveal a logical cell in its own scroll container.
 //   INSERT_BELOW: Alt+Enter commits the configured editor before passing its row to the host for insertion.
 //   DELETE_ROWS: Shift+Delete sends the logical selection to the host outside editing, including rows outside the render window.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
@@ -394,6 +395,7 @@ export function SimpleGrid<T>({
   onCollapsedGroupIdsChange,
   rowKey,
   onChange,
+  onCellCommit,
   externalUndoRedo = false,
   createRow,
   readOnly = false,
@@ -461,6 +463,9 @@ export function SimpleGrid<T>({
   onActiveRowChange,
   visibleRowIndices,
   onRevealRow,
+  visibleColumnIndices,
+  onRevealCell,
+  clearSelectionOnOutsideClick,
   renderRowDetails,
   rowDetailsAppearance = 'flat',
   selectionColor = SG_DEFAULT_SELECTION_LINE,
@@ -850,7 +855,9 @@ export function SimpleGrid<T>({
   /** Commit a data mutation with one undo unit; structural edits use source rows directly. */
   const emitRows = useCallback((next: T[], sourceRowsDirect = false, editedColumnId?: string) => {
     const snapshot = snapshotOf('rows');
-    if (emit(next, editedColumnId, sourceRowsDirect) && !externalUndoRedo) pushUndoSnapshot('rows', snapshot);
+    if (!emit(next, editedColumnId, sourceRowsDirect)) return false;
+    if (!externalUndoRedo) pushUndoSnapshot('rows', snapshot);
+    return true;
   }, [emit, externalUndoRedo, pushUndoSnapshot, snapshotOf]);
 
   /** Put the selection back where an operation found it, clamped to the sheet. */
@@ -1042,7 +1049,7 @@ export function SimpleGrid<T>({
   // rows/columns preserve native table geometry; an open editor stays mounted.
   const virtual = virtualize && !renderRowDetails && groups.length === 0 && merges.anchors.size === 0 && bannerKeys.size === 0
     && !visibleCols.some((index) => columns[index].wrap || (columns[index].maxLines ?? 1) > 1);
-  const fixedRowHeight = Math.max(22, Number.isFinite(rowHeight) ? rowHeight : 22);
+  const fixedRowHeight = Math.max(rowHeights ? 1 : 22, Number.isFinite(rowHeight) ? rowHeight : 22);
   const rowOffsets = useMemo(() => {
     // Retain the constant-height fast path for large unmodified sheets.
     if (!heightPreview && !Object.keys(heightOverrides).length) return null;
@@ -1339,11 +1346,14 @@ export function SimpleGrid<T>({
   }, [horizontallyScrolled, frozenCount, columns, visibleCols, columnOffsets, rows, renderRowDetails]);
   // END_BLOCK_FROZEN_COLUMNS
   const renderedColumns = useMemo(() => {
-    if (!virtual) return visibleCols.map((index, position) => ({ index, width: columnOffsets[position + 1] - columnOffsets[position], key: columns[index].id }));
+    if (!virtual && !visibleColumnIndices) return visibleCols.map((index, position) => ({ index, width: columnOffsets[position + 1] - columnOffsets[position], key: columns[index].id }));
     const indexes = new Set<number>();
     if(viewRestore.restoring.current&&viewRestore.columnId){const index=visibleCols.findIndex(index=>columns[index].id===viewRestore.columnId);if(index>=0)indexes.add(index);}
+    const externalColumns = visibleColumnIndices && new Set(visibleColumnIndices);
     for (let index = 0; index < visibleCols.length; index += 1) {
-      if (columnOffsets[index + 1] >= viewport.left - 240 && columnOffsets[index] <= viewport.left + viewport.width + 240) indexes.add(index);
+      if (externalColumns
+        ? externalColumns.has(visibleCols[index])
+        : columnOffsets[index + 1] >= viewport.left - 240 && columnOffsets[index] <= viewport.left + viewport.width + 240) indexes.add(index);
     }
     if (editing && active) {
       const index = visibleCols.indexOf(navCols[active.navIndex]);
@@ -1359,7 +1369,7 @@ export function SimpleGrid<T>({
     }
     if (previous < visibleCols.length) entries.push({ index: null, width: columnOffsets[visibleCols.length] - columnOffsets[previous], key: 'gap-end' });
     return entries;
-  }, [active, columnOffsets, columns, editing, navCols, viewport.left, viewport.width, virtual, visibleCols, viewState]);
+  }, [active, columnOffsets, columns, editing, navCols, viewport.left, viewport.width, virtual, visibleCols, visibleColumnIndices, viewState]);
   const headerRows = useMemo(() => {
     // `start`/`end` are the covered visible-column range: a group header or a
     // merged anchor crossing the frozen boundary must stay in the scroll flow.
@@ -1416,6 +1426,10 @@ export function SimpleGrid<T>({
   /** Excel-style reveal for selected cells: a cell hidden (or half hidden
    *  behind the sticky header) scrolls until its top edge clears the header. */
   const scrollCellIntoView = useCallback((rowIndex: number, navIndex: number) => {
+    if (onRevealCell && navCols[navIndex] !== undefined) {
+      onRevealCell(rowIndex, navCols[navIndex]);
+      return;
+    }
     if (onRevealRow) {
       onRevealRow(rowIndex);
       return;
@@ -1482,7 +1496,7 @@ export function SimpleGrid<T>({
       ancestor = ancestor.parentElement;
     }
     window.scrollBy(0, -overlap);
-  }, [columnOffsets, columns, fixedRowHeight, rowOffsets, freezeRowHeader, frozenCount, gutterWidth, navCols, readViewport, viewport.width, virtual, virtualHeight, visibleCols, showColumnHeaders, onRevealRow]);
+  }, [columnOffsets, columns, fixedRowHeight, rowOffsets, freezeRowHeader, frozenCount, gutterWidth, navCols, readViewport, viewport.width, virtual, virtualHeight, visibleCols, showColumnHeaders, onRevealCell, onRevealRow]);
 
   useEffect(() => {
     if (!dragging) return;
@@ -1569,8 +1583,10 @@ export function SimpleGrid<T>({
       return;
     }
     if (preview) editAppliedRef.current = true;
-    else emitRows(rows.map((item, index) => (index === target.row ? column.setValue!(item, normalized, 'editor') : item)), false, column.id);
-  }, [bannerKeys, rowKey, columns, emitRows, navCols, rows]);
+    else if (emitRows(rows.map((item, index) => (index === target.row ? column.setValue!(item, normalized, 'editor') : item)), false, column.id)) {
+      onCellCommit?.(row, column.id, normalized);
+    }
+  }, [bannerKeys, rowKey, columns, emitRows, navCols, onCellCommit, rows]);
 
   /** Flip a checkbox cell (kind: 'checkbox') without opening any editor. */
   const toggleCheckbox = useCallback((rowIndex: number, navIndex: number) => {
@@ -1847,6 +1863,19 @@ export function SimpleGrid<T>({
     document.addEventListener('focusin', activatePeer, true);
     return () => { document.removeEventListener('mousedown', activatePeer, true); document.removeEventListener('focusin', activatePeer, true); };
   }, [selectionScope, editing, commitEdit, cancelEdit]);
+  useEffect(() => {
+    if (!clearSelectionOnOutsideClick || !active) return;
+    const clearOutside = (event: MouseEvent) => {
+      if (!(event.target instanceof Node) || wrapperRef.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target.closest('[data-sg-portal]')) return;
+      if (editing && !commitEdit()) cancelEdit();
+      setActive(null);
+      setFocus(null);
+      setCopiedRange(null);
+    };
+    document.addEventListener('mousedown', clearOutside, true);
+    return () => document.removeEventListener('mousedown', clearOutside, true);
+  }, [active, cancelEdit, clearSelectionOnOutsideClick, commitEdit, editing]);
   // END_BLOCK_SHARED_SELECTION
 
   // START_BLOCK_ROW_ACTIONS
@@ -2068,12 +2097,14 @@ export function SimpleGrid<T>({
         target.navIndex = nav;
       }
     }
-    // Banner rows own no cell: a move lands on the nearest real row past them.
+    // Banner rows own no cell. Keep the current cell when there is no data row
+    // in the direction of travel.
     if (bannerKeys.size) {
-      const direction = Math.sign(to.row - (active?.row ?? to.row)) || 1;
-      for (let guard = rows.length; guard > 0 && bannerKeys.has(rowKey(rows[target.row])); guard -= 1) {
-        const step = target.row + direction;
-        target.row = step >= 0 && step < rows.length ? step : target.row - direction;
+      const base = extend ? focus ?? active : active;
+      const direction = Math.sign(to.row - (base?.row ?? to.row)) || 1;
+      while (bannerKeys.has(rowKey(rows[target.row]))) {
+        target.row += direction;
+        if (target.row < 0 || target.row >= rows.length) return;
       }
     }
     if (extend && !singleCellSelection) {
@@ -2084,7 +2115,7 @@ export function SimpleGrid<T>({
     }
     scrollCellIntoView(target.row, target.navIndex);
     focusGrid();
-  }, [active, bannerKeys, rowKey, focusGrid, navCols, navIndexOf, merges, rows, scrollCellIntoView, onNavigateOut, singleCellSelection]);
+  }, [active, bannerKeys, rowKey, focus, focusGrid, navCols, navIndexOf, merges, rows, scrollCellIntoView, onNavigateOut, singleCellSelection]);
 
   /** Move right/left from the active cell, optionally wrapping to the next row (Tab). */
   const moveHorizontal = useCallback((delta: number, wrap: boolean) => {
@@ -2131,8 +2162,11 @@ export function SimpleGrid<T>({
         changed = true;
       }
     }
-    if (changed) emitRows(next);
-  }, [bannerKeys, rowKey, columns, emitRows, merges, navCols, readOnly, rows, selection]);
+    if (changed && emitRows(next)
+      && selection.min.row === selection.max.row && selection.min.navIndex === selection.max.navIndex) {
+      onCellCommit?.(rows[selection.min.row], columns[navCols[selection.min.navIndex]].id, '');
+    }
+  }, [bannerKeys, rowKey, columns, emitRows, merges, navCols, onCellCommit, readOnly, rows, selection]);
 
   const selectionMatrix = useCallback((): string[][] => {
     if (!selection) return [];
@@ -3202,7 +3236,7 @@ export function SimpleGrid<T>({
     <div
       aria-label={ariaLabel}
       aria-rowcount={virtual || visibleRowIndices ? rows.length + Number(showColumnHeaders) : undefined}
-      aria-colcount={virtual ? visibleCols.length + Number(showRowHeaders) : undefined}
+        aria-colcount={virtual || visibleColumnIndices ? visibleCols.length + Number(showRowHeaders) : undefined}
       className="relative w-full rounded-md outline-none"
       data-sg
       data-sg-selection-scope={selectionScope}
@@ -3507,7 +3541,8 @@ export function SimpleGrid<T>({
               // A banner row renders as one full-width cell; it hosts no
               // editable cells; its gutter uses the ordinary row selection/reorder gesture.
               if (bannerKeys.has(rowKey(row))) return (
-                <RowContainer key={rowKey(row)}><tr data-testid={`sg-row-${rowIndex}`} data-row-index={rowIndex} className="sg-row-banner" key={rowKey(row)}>
+                <RowContainer key={rowKey(row)}><tr {...rowAttributes?.(row, sourceIndex(rowIndex))} data-testid={`sg-row-${rowIndex}`} data-row-index={rowIndex} className={`sg-row-banner ${rowClassName?.(row, sourceIndex(rowIndex)) ?? ''}`} key={rowKey(row)}
+                  style={rowHeights ? { height: getRowHeight(rowKey(row)) } : undefined}>
                   {showRowHeaders && <td data-testid={`sg-rowheader-${rowIndex}`} className={`${cellBase} border-l text-center text-[11px] text-[#6b778c]`}
                     onMouseDown={(event) => beginRowGrab(event, rowIndex)}
                     title={rowViewProjected||!allowRowReorder ? 'Перемещение строк недоступно при сортировке или фильтрации' : undefined}
@@ -3687,7 +3722,7 @@ export function SimpleGrid<T>({
                 };
                 return (
                   <td
-                    className={cellBase}
+                    className={`${cellBase} ${column.cellClassName?.(row, sourceIndex(rowIndex)) ?? ''}`}
                     colSpan={span?.colSpan}
                     data-active={isActive ? 'true' : undefined}
                     data-editing={isEditing ? 'true' : undefined}
@@ -3702,7 +3737,7 @@ export function SimpleGrid<T>({
                     data-column-id={column.id}
                     data-sg-align={column.align}
                     data-sg-frozen-position={frozenCell ? visiblePosition : undefined}
-                    aria-colindex={virtual ? visibleCols.indexOf(columnIndex) + 1 + Number(showRowHeaders) : undefined}
+                    aria-colindex={virtual || visibleColumnIndices ? visibleCols.indexOf(columnIndex) + 1 + Number(showRowHeaders) : undefined}
                     key={frozenCell ? `${column.id}:${rowIndex}` : column.id}
                     onDoubleClick={(event) => handleCellDoubleClick(rowIndex, navIndex, event.clientX, event.clientY)}
                     onClick={(event) => handleCellClick(event, rowIndex, navIndex)}
@@ -3715,7 +3750,7 @@ export function SimpleGrid<T>({
                     onMouseOver={() => handleCellMouseOver(rowIndex, navIndex)}
                     rowSpan={span?.rowSpan}
                     style={{
-                      background: `${rowTintImage ? rowTintImage + ' ' : ''}${selected || (rowChecked && !isActive) ? selectionFill : '#fff'}`,
+                      background: `${rowTintImage ? rowTintImage + ' ' : ''}${selected || (rowChecked && !isActive) ? selectionFill : 'var(--sg-cell-background, #fff)'}`,
                       cursor: isEditing ? 'text' : undefined,
                       position: frozenCell ? 'sticky' : 'relative',
                       ...(frozenCell ? { left: frozenLefts[visiblePosition] } : {}),

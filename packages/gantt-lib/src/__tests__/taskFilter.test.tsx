@@ -445,7 +445,7 @@ describe('GanttChart taskFilter', () => {
       />
     );
 
-    const lastColumn = '[data-plan-fact-date-index="42"]';
+    const lastColumn = '.gantt-pf-body [data-column-id="2026-03-15"]';
     expect(container.querySelector(lastColumn)).toBeNull();
 
     let printing!: Promise<void>;
@@ -456,7 +456,7 @@ describe('GanttChart taskFilter', () => {
       });
     });
     await act(() => printing);
-    expect(frameWindow.document.body.querySelector(lastColumn)).not.toBeNull();
+    expect(Array.from(frameWindow.document.body.querySelectorAll(lastColumn), cell => cell.textContent)).toEqual(['2', '1']);
   });
 
   it('uses documentTitle for printWindow.document.title without changing the visual header', async () => {

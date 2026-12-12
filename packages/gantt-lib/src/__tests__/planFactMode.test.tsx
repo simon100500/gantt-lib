@@ -1,3 +1,9 @@
+// START_MODULE_CONTRACT
+// PURPOSE: Verify the plan/fact mode user interactions and shared viewport.
+// SCOPE: Numeric writes, selection, hierarchy, calendar presentation and virtualized dates.
+// INPUTS: Gantt tasks, calendar dates and simulated grid interactions.
+// OUTPUTS: Assertions on visible cells, callback payloads and navigation.
+// END_MODULE_CONTRACT
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
@@ -12,11 +18,8 @@ function getCell(container: HTMLElement, taskId: string, dateKey: string, kind: 
   act(() => {
     vi.advanceTimersToNextFrame();
   });
-  const [, , day] = dateKey.split('-').map(Number);
-  const dateIndex = day - 1;
-
   const cell = container.querySelector(
-    `[data-plan-fact-task-id="${taskId}"][data-plan-fact-date-index="${dateIndex}"][data-plan-fact-kind="${kind}"]`
+    `[data-gantt-task-row-id="${taskId}"][data-plan-fact-kind="${kind}"] > [data-column-id="${dateKey}"]`
   ) as HTMLElement | null;
   expect(cell).not.toBeNull();
   return cell!;
@@ -88,16 +91,18 @@ describe('plan-fact mode', () => {
 
     const planCell = getCell(container, 'task-1', '2026-04-01', 'plan');
     fireEvent.doubleClick(planCell);
-    let input = screen.getByRole('textbox') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '12,5' } });
+    let input = screen.getByTestId('sg-editor-input');
+    input.textContent = '12,5';
+    fireEvent.input(input);
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(changes.at(-1)?.[0].planByDate).toEqual({ '2026-04-01': 12.5 });
 
     const factCell = getCell(container, 'task-1', '2026-04-02', 'fact');
     fireEvent.doubleClick(factCell);
-    input = screen.getByRole('textbox') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '9' } });
+    input = screen.getByTestId('sg-editor-input');
+    input.textContent = '9';
+    fireEvent.input(input);
     fireEvent.blur(input);
 
     expect(changes.at(-1)?.[0].factByDate).toEqual({ '2026-04-02': 9 });
@@ -128,8 +133,9 @@ describe('plan-fact mode', () => {
     expect(outsideCell.classList.contains('gantt-pf-cell-planned')).toBe(false);
 
     fireEvent.doubleClick(outsideCell);
-    const input = screen.getByRole('textbox') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: '' } });
+    const input = screen.getByTestId('sg-editor-input');
+    input.textContent = '';
+    fireEvent.input(input);
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(changes.at(-1)?.[0].planByDate).toEqual({});
@@ -168,12 +174,13 @@ describe('plan-fact mode', () => {
     const firstCell = getCell(container, 'task-1', '2026-04-01', 'plan');
     const lastCell = getCell(container, 'task-2', '2026-04-02', 'fact');
     fireEvent.mouseDown(firstCell);
-    fireEvent.mouseEnter(lastCell);
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(lastCell);
     fireEvent.mouseUp(window);
 
-    expect(firstCell.classList.contains('gantt-pf-cell-selected')).toBe(true);
-    expect(getCell(container, 'task-1', '2026-04-02', 'fact').classList.contains('gantt-pf-cell-selected')).toBe(true);
-    expect(lastCell.classList.contains('gantt-pf-cell-selected')).toBe(true);
+    expect(firstCell.matches('[data-selected], [data-active]')).toBe(true);
+    expect(getCell(container, 'task-1', '2026-04-02', 'fact').matches('[data-selected], [data-active]')).toBe(true);
+    expect(lastCell.matches('[data-selected], [data-active]')).toBe(true);
 
     fireEvent.keyDown(lastCell, { key: 'Delete' });
 
@@ -204,16 +211,17 @@ describe('plan-fact mode', () => {
     const firstCell = getCell(container, 'task-1', '2026-04-01', 'plan');
     const lastCell = getCell(container, 'task-1', '2026-04-02', 'fact');
     fireEvent.mouseDown(firstCell);
-    fireEvent.mouseEnter(lastCell);
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(lastCell);
     fireEvent.mouseUp(window);
 
-    expect(firstCell.classList.contains('gantt-pf-cell-selected')).toBe(true);
+    expect(firstCell.matches('[data-selected], [data-active]')).toBe(true);
 
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(firstCell, { key: 'Escape' });
 
-    expect(firstCell.classList.contains('gantt-pf-cell-selected')).toBe(false);
-    expect(lastCell.classList.contains('gantt-pf-cell-selected')).toBe(false);
-    expect(container.querySelector('.gantt-pf-fillHandle')).toBeNull();
+    expect(firstCell.matches('[data-selected], [data-active]')).toBe(false);
+    expect(lastCell.matches('[data-selected], [data-active]')).toBe(false);
+    expect(container.querySelector('[data-testid^="sg-fill-"]')).toBeNull();
   });
 
   it('clears plan/fact selection when clicking outside the matrix', () => {
@@ -237,16 +245,17 @@ describe('plan-fact mode', () => {
     const firstCell = getCell(container, 'task-1', '2026-04-01', 'plan');
     const lastCell = getCell(container, 'task-1', '2026-04-02', 'fact');
     fireEvent.mouseDown(firstCell);
-    fireEvent.mouseEnter(lastCell);
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(lastCell);
     fireEvent.mouseUp(window);
 
-    expect(firstCell.classList.contains('gantt-pf-cell-selected')).toBe(true);
+    expect(firstCell.matches('[data-selected], [data-active]')).toBe(true);
 
     fireEvent.mouseDown(document.body);
 
-    expect(firstCell.classList.contains('gantt-pf-cell-selected')).toBe(false);
-    expect(lastCell.classList.contains('gantt-pf-cell-selected')).toBe(false);
-    expect(container.querySelector('.gantt-pf-fillHandle')).toBeNull();
+    expect(firstCell.matches('[data-selected], [data-active]')).toBe(false);
+    expect(lastCell.matches('[data-selected], [data-active]')).toBe(false);
+    expect(container.querySelector('[data-testid^="sg-fill-"]')).toBeNull();
   });
 
   it('fills cells by dragging the selection corner handle', () => {
@@ -274,11 +283,12 @@ describe('plan-fact mode', () => {
     fireEvent.mouseDown(sourceCell);
     fireEvent.mouseUp(window);
 
-    const fillHandle = sourceCell.querySelector('.gantt-pf-fillHandle') as HTMLElement | null;
+    const fillHandle = sourceCell.querySelector('[data-testid^="sg-fill-"]') as HTMLElement | null;
     expect(fillHandle).not.toBeNull();
 
     fireEvent.mouseDown(fillHandle!);
-    fireEvent.mouseEnter(getCell(container, 'task-1', '2026-04-03', 'plan'));
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(getCell(container, 'task-1', '2026-04-03', 'plan'));
     fireEvent.mouseUp(window);
 
     expect(changes.at(-1)).toEqual([
@@ -316,14 +326,13 @@ describe('plan-fact mode', () => {
     fireEvent.mouseUp(window);
     fireEvent.keyDown(firstCell, { key: 'ArrowRight', shiftKey: true });
 
-    expect(firstCell.classList.contains('gantt-pf-cell-selected')).toBe(true);
-    expect(firstCell.classList.contains('gantt-pf-cell-rangeAnchor')).toBe(true);
-    expect(firstCell.classList.contains('gantt-pf-cell-active')).toBe(true);
-    expect(getCell(container, 'task-1', '2026-04-02', 'plan').classList.contains('gantt-pf-cell-selected')).toBe(true);
-    expect(getCell(container, 'task-1', '2026-04-03', 'plan').classList.contains('gantt-pf-cell-selected')).toBe(false);
+    expect(firstCell.matches('[data-selected], [data-active]')).toBe(true);
+    expect(firstCell.hasAttribute('data-active')).toBe(true);
+    expect(getCell(container, 'task-1', '2026-04-02', 'plan').matches('[data-selected], [data-active]')).toBe(true);
+    expect(getCell(container, 'task-1', '2026-04-03', 'plan').matches('[data-selected], [data-active]')).toBe(false);
 
     fireEvent.keyDown(firstCell, { key: 'ArrowRight', shiftKey: true });
-    expect(getCell(container, 'task-1', '2026-04-03', 'plan').classList.contains('gantt-pf-cell-selected')).toBe(true);
+    expect(getCell(container, 'task-1', '2026-04-03', 'plan').matches('[data-selected], [data-active]')).toBe(true);
   });
 
   it('keeps the fill handle in the bottom-right corner of the selected range', () => {
@@ -340,6 +349,7 @@ describe('plan-fact mode', () => {
       <GanttChart<PlanFactTask>
         mode="plan-fact"
         tasks={tasks}
+        onTasksChange={vi.fn()}
         dayWidth={32}
       />
     );
@@ -350,9 +360,9 @@ describe('plan-fact mode', () => {
     fireEvent.mouseUp(window);
     fireEvent.keyDown(firstCell, { key: 'ArrowRight', shiftKey: true });
 
-    expect(firstCell.classList.contains('gantt-pf-cell-active')).toBe(true);
-    expect(firstCell.querySelector('.gantt-pf-fillHandle')).toBeNull();
-    expect(rightCell.querySelector('.gantt-pf-fillHandle')).not.toBeNull();
+    expect(firstCell.hasAttribute('data-active')).toBe(true);
+    expect(firstCell.querySelector('[data-testid^="sg-fill-"]')).toBeNull();
+    expect(rightCell.querySelector('[data-testid^="sg-fill-"]')).not.toBeNull();
   });
 
   it('commits one edited value to every selected range cell with ctrl enter', () => {
@@ -378,13 +388,15 @@ describe('plan-fact mode', () => {
     const firstCell = getCell(container, 'task-1', '2026-04-01', 'plan');
     const lastCell = getCell(container, 'task-1', '2026-04-02', 'fact');
     fireEvent.mouseDown(firstCell);
-    fireEvent.mouseEnter(lastCell);
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(lastCell);
     fireEvent.mouseUp(window);
     fireEvent.keyDown(firstCell, { key: 'Enter' });
 
-    const input = screen.getByRole('textbox') as HTMLInputElement;
+    const input = screen.getByTestId('sg-editor-input');
     expect(firstCell.contains(input)).toBe(true);
-    fireEvent.change(input, { target: { value: '7' } });
+    input.textContent = '7';
+    fireEvent.input(input);
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
 
     expect(changes.at(-1)).toEqual([
@@ -438,8 +450,8 @@ describe('plan-fact mode', () => {
     fireEvent.mouseUp(window);
     fireEvent.keyDown(startCell, { key: 'ArrowDown' });
 
-    expect(getCell(container, 'parent', '2026-04-01', 'plan').classList.contains('gantt-pf-cell-active')).toBe(false);
-    expect(getCell(container, 'task-2', '2026-04-01', 'plan').classList.contains('gantt-pf-cell-active')).toBe(true);
+    expect(container.querySelector('[data-gantt-task-row-id="parent"][data-plan-fact-kind="plan"] [data-active]')).toBeNull();
+    expect(getCell(container, 'task-2', '2026-04-01', 'plan').hasAttribute('data-active')).toBe(true);
   });
 
   it('keeps parent plan/fact cells readonly, value-free, and unfilled', () => {
@@ -471,12 +483,12 @@ describe('plan-fact mode', () => {
       />
     );
 
-    const parentCell = getCell(container, 'parent', '2026-04-01', 'plan');
+    const parentCell = container.querySelector('[data-gantt-task-row-id="parent"][data-plan-fact-kind="plan"] .gantt-pf-parentRow')!;
     expect(parentCell.textContent).toBe('');
     expect(parentCell.classList.contains('gantt-pf-cell-planned')).toBe(false);
 
     fireEvent.doubleClick(parentCell);
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByTestId('sg-editor-input')).toBeNull();
     expect(changes).toEqual([]);
   });
 
@@ -726,5 +738,83 @@ describe('plan-fact mode', () => {
 
     expect(container.querySelectorAll('.gantt-pf-header .gantt-tsh-dayCell')).toHaveLength(3);
     expect(container.querySelectorAll('.gantt-pf-cell')).toHaveLength(6);
+  });
+
+  it('pastes across the date window and combines plan and fact in one task update', () => {
+    const task = { id: 'work', name: 'Work', startDate: '2026-04-01', endDate: '2026-04-04' };
+    const onTasksChange = vi.fn();
+    const onCellCommit = vi.fn();
+    const { container } = render(<PlanFactMatrix
+      tasks={[task]}
+      dateRange={[1, 2, 3, 4].map(day => new Date(Date.UTC(2026, 3, day)))}
+      visibleDateIndices={[0]}
+      dayWidth={42}
+      rowHeight={46}
+      headerHeight={40}
+      onTasksChange={onTasksChange}
+      onCellCommit={onCellCommit}
+    />);
+    const first = getCell(container, 'work', '2026-04-01', 'plan');
+    fireEvent.mouseDown(first);
+    fireEvent.mouseUp(window);
+    fireEvent.paste(first, { clipboardData: { getData: () => '1,5\t2\n0\t3.5' } });
+
+    expect(container.querySelectorAll('.gantt-pf-cell')).toHaveLength(2);
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([{
+      ...task,
+      planByDate: { '2026-04-01': 1.5, '2026-04-02': 2 },
+      factByDate: { '2026-04-01': 0, '2026-04-02': 3.5 },
+    }]);
+    expect(onCellCommit).not.toHaveBeenCalled();
+  });
+
+  it('reveals an offscreen date in the shared Gantt scroll container', () => {
+    const task = { id: 'work', name: 'Work', startDate: '2026-04-01', endDate: '2026-06-30' };
+    const { container } = render(<GanttChart
+      tasks={[task]}
+      mode="plan-fact"
+      showTaskList={false}
+      dayWidth={32}
+    />);
+    const scroll = container.querySelector<HTMLElement>('.gantt-scrollContainer')!;
+    Object.defineProperty(scroll, 'clientWidth', { configurable: true, value: 160 });
+    const cell = getCell(container, 'work', '2026-04-05', 'plan');
+    fireEvent.mouseDown(cell);
+    fireEvent.mouseUp(window);
+    fireEvent.keyDown(cell, { key: 'ArrowRight' });
+
+    expect(scroll.scrollLeft).toBe(32);
+    expect(getCell(container, 'work', '2026-04-06', 'plan').getAttribute('data-active')).toBe('true');
+  });
+
+  it('preserves the single-cell commit context for a decimal edit', () => {
+    const task = { id: 'work', name: 'Work', startDate: '2026-04-01', endDate: '2026-04-01' };
+    const onPlanFactCellCommit = vi.fn();
+    const { container } = render(<GanttChart tasks={[task]} mode="plan-fact" onPlanFactCellCommit={onPlanFactCellCommit} />);
+    fireEvent.doubleClick(getCell(container, 'work', '2026-04-01', 'fact'));
+    const input = screen.getByTestId('sg-editor-input');
+    input.textContent = '0,5';
+    fireEvent.input(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onPlanFactCellCommit).toHaveBeenCalledExactlyOnceWith({
+      task: expect.objectContaining({ id: task.id }),
+      date: new Date(Date.UTC(2026, 3, 1)),
+      dateKey: '2026-04-01',
+      kind: 'fact',
+      value: 0.5,
+    });
+  });
+
+  it('keeps the existing values readable when there is no write callback', () => {
+    const task = {
+      id: 'work', name: 'Work', startDate: '2026-04-01', endDate: '2026-04-01',
+      factByDate: { '2026-04-01': 7 },
+    };
+    const { container } = render(<GanttChart tasks={[task]} mode="plan-fact" />);
+    const fact = getCell(container, 'work', '2026-04-01', 'fact');
+    fireEvent.doubleClick(fact);
+    fireEvent.keyDown(fact, { key: 'Delete' });
+    expect(screen.queryByTestId('sg-editor-input')).toBeNull();
+    expect(fact.textContent).toBe('7');
   });
 });
