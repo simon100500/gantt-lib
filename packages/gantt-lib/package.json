@@ -1,6 +1,6 @@
 {
   "name": "gantt-lib",
-  "version": "0.200.13",
+  "version": "0.200.14",
   "publishConfig": {
     "tag": "latest"
   },

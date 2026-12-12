@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.14] - 2026-12-12
+
+### Fixes
+
+- Keep the overdue color underneath work progress so fractional widths and zoom levels do not expose the future bar color at the seam.
+
 ## [0.200.13] - 2026-12-12
 
 ### Fixes
