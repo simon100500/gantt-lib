@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.13] - 2026-12-12
+
+### Fixes
+
+- Extend the overdue fill to the trailing edge of the Today indicator at any configured line width.
+
 ## [0.200.12] - 2026-12-12
 
 ### Changes
