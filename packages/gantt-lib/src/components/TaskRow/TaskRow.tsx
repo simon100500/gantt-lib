@@ -74,6 +74,7 @@ const formatCompositePreviewDate = (date: Date): string => {
 // INPUTS: Task data including explicit colors, inherited default work and summary bar colors, and chart presentation and scheduling props.
 // OUTPUTS: Task and summary bar styling, labels and gestures; default colors are sourced from CSS.
 // OVERDUE: Clip the overdue fill at the trailing edge of the Today indicator or cover the full painted width when the planned end has passed.
+// OVERDUE_SEAM: Keep the overdue color underneath work progress so fractional overlay edges cannot expose the future fill.
 // SUMMARY_PAINT: Progress and overdue fills use one coordinate system across the body and both bracket tips.
 // DEPENDS: core scheduling, geometry, useTaskDrag, GanttChart presentation props.
 // LINKS: M-SCHEDULE, GanttChart, type-TaskRowProps, fn-formatDateRangeLabel
@@ -503,9 +504,12 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
     // Narrow bars can paint wider than the scheduled width because of label padding.
     const fullyElapsed = elapsedWidth === visualWidth;
     const overdueEnd = fullyElapsed ? '100%' : `calc(${elapsedWidth}px + var(--gantt-today-indicator-width, 0px))`;
-    const progressStop = isVisualParent ? 'var(--gantt-parent-progress-width)' : `${progressWidth}%`;
+    // Work progress uses a separate animated element. Keep red behind it at fractional widths.
+    const overdueStart = isVisualParent
+      ? `transparent var(--gantt-parent-progress-width), ${EXPIRED_BAR_COLOR} var(--gantt-parent-progress-width)`
+      : `${EXPIRED_BAR_COLOR} 0%`;
     const overduePaint = showOverdueSegment
-      ? `linear-gradient(to right, transparent ${progressStop}, ${EXPIRED_BAR_COLOR} ${progressStop} ${overdueEnd}, transparent ${overdueEnd})`
+      ? `linear-gradient(to right, ${overdueStart} ${overdueEnd}, transparent ${overdueEnd})`
       : undefined;
     const paintStyle = isVisualParent ? {
       '--gantt-parent-progress-width': milestone || progressWidth >= 100 ? '0%' : `${progressWidth}%`,

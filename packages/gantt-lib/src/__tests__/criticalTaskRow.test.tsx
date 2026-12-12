@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify default, explicit and status-driven task bar colors.
-// SCOPE: Task and summary fills, shared bracket progress, status precedence, overdue clipping at the indicator's trailing edge and compact scales.
+// SCOPE: Task and summary fills, shared bracket progress, status precedence, overdue paint under work progress, Today clipping and compact scales.
 // INPUTS: Task rows, hierarchy, progress and critical/expired state.
 // OUTPUTS: Assertions on the rendered chart styles.
 // END_MODULE_CONTRACT
@@ -139,25 +139,26 @@ describe('Overdue segment ending at today', () => {
     overdueCutoff: 560,
   };
 
-  it('paints from the end of actual progress through the width of the current-day line', () => {
+  it('paints below the progress overlay through the width of the current-day line', () => {
     const task = makeTask({ id: 'ongoing', startDate: '2026-02-11', endDate: '2026-02-20', progress: 20, color: '#236645' });
     const { container, rerender } = render(<TaskRow {...props} task={task} />);
 
     const bar = getBar(container);
     expect(bar.style.backgroundColor).toBe('rgb(35, 102, 69)');
     const edge = 'calc(160px + var(--gantt-today-indicator-width, 0px))';
-    expect(bar.style.backgroundImage).toBe(`linear-gradient(to right, transparent 20%, var(--gantt-expired-color) 20% ${edge}, transparent ${edge})`);
+    expect(bar.style.backgroundImage).toBe(`linear-gradient(to right, var(--gantt-expired-color) 0% ${edge}, transparent ${edge})`);
+    expect(bar.querySelector<HTMLElement>('.gantt-tr-progressBar')?.style.width).toBe('20%');
 
     rerender(<TaskRow {...props} task={task} overridePosition={{ left: 480, width: 400 }} />);
     expect(bar.style.backgroundImage).toBe('');
     rerender(<TaskRow {...props} task={task} overridePosition={{ left: 440, width: 400 }} />);
-    expect(bar.style.backgroundImage).toContain('20% calc(120px + var(--gantt-today-indicator-width, 0px))');
+    expect(bar.style.backgroundImage).toContain('0% calc(120px + var(--gantt-today-indicator-width, 0px))');
   });
 
   it('clamps an unfinished past task to its end and skips work on track or in the future', () => {
     const past = makeTask({ id: 'past', startDate: '2026-02-01', endDate: '2026-02-04', progress: 25 });
     const { container, rerender } = render(<TaskRow {...props} task={past} />);
-    expect(getBar(container).style.backgroundImage).toContain('25% 100%');
+    expect(getBar(container).style.backgroundImage).toContain('0% 100%');
 
     const onTrack = makeTask({ id: 'on-track', startDate: '2026-02-11', endDate: '2026-02-20', progress: 40 });
     rerender(<TaskRow {...props} task={onTrack} />);
@@ -175,7 +176,7 @@ describe('Overdue segment ending at today', () => {
     const { container } = render(<TaskRow {...props} task={task} dayWidth={2} viewMode="month" overdueCutoff={28} />);
     const bar = getBar(container);
     expect(bar.style.width).toBe('10px');
-    expect(bar.style.backgroundImage).toBe('linear-gradient(to right, transparent 0%, var(--gantt-expired-color) 0% 100%, transparent 100%)');
+    expect(bar.style.backgroundImage).toBe('linear-gradient(to right, var(--gantt-expired-color) 0% 100%, transparent 100%)');
   });
 
   it('uses the animated progress boundary in the summary overdue paint', () => {
