@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify the plan/fact mode user interactions and shared viewport.
-// SCOPE: Numeric writes, selection within and between panes, hierarchy, calendar presentation and virtualized dates.
+// SCOPE: Numeric writes, selection within and between panes, autofill across read-only sections, calendar presentation and virtualized dates.
 // INPUTS: Gantt tasks, calendar dates and simulated grid interactions.
 // OUTPUTS: Assertions on visible cells, callback payloads and navigation.
 // END_MODULE_CONTRACT
@@ -439,7 +439,7 @@ describe('plan-fact mode', () => {
     ]);
   });
 
-  it('skips parent rows when moving between tasks with arrow keys', () => {
+  it('includes both section subrows in keyboard navigation', () => {
     const tasks: PlanFactTask[] = [
       {
         id: 'task-1',
@@ -475,7 +475,12 @@ describe('plan-fact mode', () => {
     fireEvent.mouseUp(window);
     fireEvent.keyDown(startCell, { key: 'ArrowDown' });
 
-    expect(container.querySelector('[data-gantt-task-row-id="parent"][data-plan-fact-kind="plan"] [data-active]')).toBeNull();
+    const sectionPlan = getCell(container, 'parent', '2026-04-01', 'plan');
+    const sectionFact = getCell(container, 'parent', '2026-04-01', 'fact');
+    expect(sectionPlan.hasAttribute('data-active')).toBe(true);
+    fireEvent.keyDown(sectionPlan, { key: 'ArrowDown' });
+    expect(sectionFact.hasAttribute('data-active')).toBe(true);
+    fireEvent.keyDown(sectionFact, { key: 'ArrowDown' });
     expect(getCell(container, 'task-2', '2026-04-01', 'plan').hasAttribute('data-active')).toBe(true);
   });
 
@@ -508,13 +513,75 @@ describe('plan-fact mode', () => {
       />
     );
 
-    const parentCell = container.querySelector('[data-gantt-task-row-id="parent"][data-plan-fact-kind="plan"] .gantt-pf-parentRow')!;
+    const parentCell = getCell(container, 'parent', '2026-04-01', 'plan');
     expect(parentCell.textContent).toBe('');
     expect(parentCell.classList.contains('gantt-pf-cell-planned')).toBe(false);
+    expect(parentCell.getAttribute('aria-readonly')).toBe('true');
 
+    fireEvent.mouseDown(parentCell);
+    fireEvent.mouseUp(window);
+    expect(parentCell.hasAttribute('data-active')).toBe(true);
     fireEvent.doubleClick(parentCell);
+    fireEvent.keyDown(parentCell, { key: 'Enter' });
+    fireEvent.paste(parentCell, { clipboardData: { getData: () => '42' } });
     expect(screen.queryByTestId('sg-editor-input')).toBeNull();
     expect(changes).toEqual([]);
+  });
+
+  it('extends autofill through a section and writes only to the task below it', () => {
+    const date = '2026-04-01';
+    const dates = { startDate: date, endDate: date };
+    const tasks: Task[] = [
+      { id: 'first', name: 'First task', ...dates, planByDate: { [date]: 5 }, factByDate: { [date]: 3 } },
+      { id: 'section', name: 'Section', ...dates },
+      { id: 'child', name: 'Child task', parentId: 'section', ...dates },
+    ];
+    const onTasksChange = vi.fn();
+    const { container } = render(<PlanFactMatrix tasks={tasks} dateRange={[new Date(date)]}
+      dayWidth={42} rowHeight={46} headerHeight={40} onTasksChange={onTasksChange} />);
+    const firstPlan = getCell(container, 'first', date, 'plan');
+    const firstFact = getCell(container, 'first', date, 'fact');
+    const section = getCell(container, 'section', date, 'plan');
+    const childFact = getCell(container, 'child', date, 'fact');
+
+    fireEvent.mouseDown(firstPlan);
+    fireEvent.mouseUp(window);
+    fireEvent.keyDown(firstPlan, { key: 'ArrowDown', shiftKey: true });
+    fireEvent.mouseDown(firstFact.querySelector('[data-testid^="sg-fill-"]')!);
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(childFact);
+    expect(section.getAttribute('data-fill-target')).toBe('true');
+    fireEvent.mouseUp(window);
+
+    expect(section.getAttribute('data-selected')).toBe('true');
+    expect(childFact.getAttribute('data-selected')).toBe('true');
+    expect(onTasksChange).toHaveBeenCalledExactlyOnceWith([{
+      ...tasks[2], planByDate: { [date]: 5 }, factByDate: { [date]: 3 },
+    }]);
+  });
+
+  it('does not use a blank section cell to erase data during autofill', () => {
+    const date = '2026-04-01';
+    const dates = { startDate: date, endDate: date };
+    const tasks: Task[] = [
+      { id: 'section', name: 'Section', ...dates },
+      { id: 'child', name: 'Child task', parentId: 'section', ...dates, planByDate: { [date]: 5 } },
+    ];
+    const onTasksChange = vi.fn();
+    const { container } = render(<PlanFactMatrix tasks={tasks} dateRange={[new Date(date)]}
+      dayWidth={42} rowHeight={46} headerHeight={40} onTasksChange={onTasksChange} />);
+    const section = getCell(container, 'section', date, 'fact');
+    const childPlan = getCell(container, 'child', date, 'plan');
+
+    fireEvent.mouseDown(section);
+    fireEvent.mouseUp(window);
+    fireEvent.mouseDown(section.querySelector('[data-testid^="sg-fill-"]')!);
+    fireEvent.mouseMove(window);
+    fireEvent.mouseOver(childPlan);
+    fireEvent.mouseUp(window);
+
+    expect(onTasksChange).not.toHaveBeenCalled();
+    expect(childPlan.textContent).toBe('5');
   });
 
   it('passes custom weekends into the plan-fact calendar header and body overlay', () => {

@@ -1,7 +1,7 @@
 
 /* START_MODULE_CONTRACT
  * PURPOSE: Style the SimpleGrid plan/fact cells and align them with the calendar.
- * SCOPE: Daily values, noneditable group rows, task highlights, selection tint and calendar overlays.
+ * SCOPE: Daily values, selectable read-only section cells, task highlights, selection tint and calendar overlays.
  * INPUTS: Gantt theme variables and the projected plan/fact row and cell states.
  * OUTPUTS: A fixed-width daily matrix with one pair of subrows per task.
  * END_MODULE_CONTRACT */
@@ -107,8 +107,7 @@
   color: var(--gantt-danger-foreground, #dc2626);
 }
 
-.gantt-pf-body .gantt-pf-cell-today::after,
-.gantt-pf-parentTodayLine {
+.gantt-pf-body .gantt-pf-cell-today::after {
   position: absolute;
   inset-block: 0;
   left: 0;
@@ -118,23 +117,11 @@
   pointer-events: none;
 }
 
-.gantt-pf-parentRow {
-  position: absolute;
-  inset: 0;
-  background-color: var(--gantt-plan-fact-parent-row-background, rgb(148 163 184 / 22%));
-  background-image: repeating-linear-gradient(
-    to right,
-    transparent 0 calc(var(--gantt-pf-day-width) - 0.5px),
-    var(--gantt-pf-day-line) calc(var(--gantt-pf-day-width) - 0.5px) var(--gantt-pf-day-width)
-  );
+.gantt-pf-body .gantt-pf-cell-section {
+  --sg-cell-background: var(--gantt-plan-fact-parent-row-background, rgb(148 163 184 / 22%));
 }
 
-[data-plan-fact-kind="fact"] .gantt-pf-parentRow {
-  box-shadow: inset 0 -0.5px var(--gantt-pf-row-line);
-}
-
-.gantt-pf-row[data-plan-fact-highlighted],
-.gantt-pf-body .sg-row-banner[data-plan-fact-highlighted] {
+.gantt-pf-row[data-plan-fact-highlighted] {
   background: var(--gantt-warning-overlay, rgb(250 204 21 / 24%));
 }
 

@@ -2,7 +2,7 @@
 //   PURPOSE: Public type surface of the library: columns, nested collapsible groups with summary columns, props, editor props, validation rules and display formats.
 //   SCOPE: Type declarations only, no runtime code; consumed by every other module and re-exported by M-GRID-BARREL.
 //   INPUTS: Controlled rows, columns, view settings and optional cell navigation requests.
-//   OUTPUTS: Typed grid props, including revealCell requests, source columns for single-column writes, and host actions.
+//   OUTPUTS: Typed grid props, including revealCell requests, fill sources, and host actions.
 //   DEPENDS: none
 //   LINKS: M-GRID-BARREL, M-GRID-RUNTIME, M-GRID-EDITORS, V-M-GRID-TYPES
 //   ROLE: TYPES
@@ -164,6 +164,8 @@ export interface SimpleGridColumn<T> {
   rowEditor?: readonly SimpleGridColumn<T>[];
   /** Per-row lock (a catalog unit is owned by the catalog, not typed). */
   isDisabled?: (row: T, rowIndex: number) => boolean;
+  /** @internal Return false to skip writes sourced from this cell during autofill. */
+  isFillSource?: (row: T) => boolean;
   /** Per-row loading state: the cell shows an animated placeholder instead of the value
    *  and stays locked (no editing, paste, fill or checkbox toggle) until it turns false. */
   isSkeleton?: (row: T, rowIndex: number) => boolean;

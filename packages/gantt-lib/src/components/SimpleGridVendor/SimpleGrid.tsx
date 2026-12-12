@@ -5,6 +5,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   INPUTS: Host data, column definitions and key-based cell reveal requests.
 //   OUTPUTS: Grid interactions, including one-shot focus and optional editing of a revealed cell.
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
+//   FILL_SOURCES: Excluded sources keep their position in the range and do not write to the target.
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
 //   ROW_VISIBILITY: Alt+Tilde toggles the active group without editing grid data.
 //   HOST_VIEWPORT: A host may window both axes and reveal a logical cell in its own scroll container.
@@ -2945,27 +2946,33 @@ export function SimpleGrid<T>({
     if (readOnly) return false;
     const vertical = target.max.row > source.max.row ? 1 : target.min.row < source.min.row ? -1 : 0;
     const horizontal = target.max.navIndex > source.max.navIndex ? 1 : target.min.navIndex < source.min.navIndex ? -1 : 0;
-    const lineValues = (rowIndex: number, navIndex: number, axis: 'row' | 'col'): string[] => {
-      const line: string[] = [];
+    const fillSourceValue = (rowIndex: number, navIndex: number) => {
+      const column = columns[navCols[navIndex]];
+      const row = rows[rowIndex];
+      return column?.isFillSource?.(row) === false ? undefined : column?.getValue?.(row) ?? '';
+    };
+    const lineValues = (rowIndex: number, navIndex: number, axis: 'row' | 'col') => {
+      const line: (string | undefined)[] = [];
       if (axis === 'col') {
-        for (let row = source.min.row; row <= source.max.row; row += 1) line.push(columns[navCols[navIndex]]?.getValue?.(rows[row]) ?? '');
+        for (let row = source.min.row; row <= source.max.row; row += 1) line.push(fillSourceValue(row, navIndex));
       } else {
-        for (let nav = source.min.navIndex; nav <= source.max.navIndex; nav += 1) line.push(columns[navCols[nav]]?.getValue?.(rows[rowIndex]) ?? '');
+        for (let nav = source.min.navIndex; nav <= source.max.navIndex; nav += 1) line.push(fillSourceValue(rowIndex, nav));
       }
       return line;
     };
-    const fillLine = (values: string[], count: number, direction: 1 | -1): string[] => {
+    const fillLine = (values: (string | undefined)[], count: number, direction: 1 | -1) => {
       if (series) {
         // Ctrl continues from the nearest source edge by one, rather than
         // inferring a stride from a multi-cell source range.
         const edge = direction === 1 ? values[values.length - 1] : values[0];
-        return extendGridFillLine([edge ?? ''], count, direction);
+        return edge === undefined ? Array<undefined>(count).fill(undefined) : extendGridFillLine([edge], count, direction);
       }
       // A plain drag copies the source unchanged; multi-cell sources tile.
-      return Array.from({ length: count }, (_, index) => values[direction === 1 ? index % values.length : values.length - 1 - (index % values.length)] ?? '');
+      return Array.from({ length: count }, (_, index) => values[direction === 1 ? index % values.length : values.length - 1 - (index % values.length)]);
     };
     const writes: Array<{ row: number; columnIndex: number; normalized: string; sourceRow?: T; copyFrom?: (target: T, source: T) => T }> = [];
-    const planCell = (rowIndex: number, navIndex: number, raw: string, next: T[], sourceRow?: T) => {
+    const planCell = (rowIndex: number, navIndex: number, raw: string | undefined, next: T[], sourceRow?: T) => {
+      if (raw === undefined) return;
       const columnIndex = navCols[navIndex];
       const column = columns[columnIndex];
       const copyFrom = summaryGroups.get(column?.id || '')?.definition.summaryColumn.copyFrom;
@@ -3731,6 +3738,7 @@ export function SimpleGrid<T>({
                     data-testid={`sg-cell-${rowIndex}-${column.id}`}
                     data-column-id={column.id}
                     data-sg-align={column.align}
+                    aria-readonly={column.isDisabled?.(row, sourceIndex(rowIndex)) || undefined}
                     data-sg-frozen-position={frozenCell ? visiblePosition : undefined}
                     aria-colindex={virtual || visibleColumnIndices ? visibleCols.indexOf(columnIndex) + 1 + Number(showRowHeaders) : undefined}
                     key={frozenCell ? `${column.id}:${rowIndex}` : column.id}

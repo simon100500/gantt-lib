@@ -3,7 +3,7 @@
 
 // START_MODULE_CONTRACT
 // PURPOSE: Present daily plan and fact beside the Gantt task list.
-// SCOPE: Own calendar geometry, task-to-grid projection and plan/fact presentation. SimpleGrid owns editing and shares selection with the task list.
+// SCOPE: Own calendar geometry, task-to-grid projection and plan/fact presentation. Section cells take part in selection and have no writable values.
 // INPUTS: Tasks, calendar dates, row geometry, viewport windows and task callbacks.
 // OUTPUTS: Changed tasks with updated daily maps, single-cell commits and task selection.
 // END_MODULE_CONTRACT
@@ -139,6 +139,8 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
     align: 'right',
     kind: 'number',
     validation: { type: 'number', min: 0 },
+    isDisabled: row => row.isParent,
+    isFillSource: row => !row.isParent,
     getValue: row => String(row.values?.[dateKey] ?? '').replace('.', ','),
     setValue: (row, raw) => {
       const value = parseGridNumber(raw) ?? undefined;
@@ -149,6 +151,8 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
       return { ...row, values };
     },
     cellClassName: row => {
+      const base = todayDateIndex === dateIndex ? 'gantt-pf-cell gantt-pf-cell-today' : 'gantt-pf-cell';
+      if (row.isParent) return `${base} gantt-pf-cell-section`;
       const plan = row.task.planByDate?.[dateKey];
       const fact = row.values?.[dateKey];
       const isFact = row.kind === 'fact';
@@ -156,11 +160,10 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
       const overdue = (plan ?? 0) > 0 && todayDateIndex !== undefined && dateIndex < todayDateIndex && !fact;
       const warning = isFact && ((fact !== undefined && plan !== undefined && fact < plan) || overdue);
       return [
-        'gantt-pf-cell',
+        base,
         row.values?.[dateKey] !== undefined && 'gantt-pf-cell-hasValue',
         planned && 'gantt-pf-cell-planned',
         warning && 'gantt-pf-cell-factWarning',
-        todayDateIndex === dateIndex && 'gantt-pf-cell-today',
       ].filter(Boolean).join(' ');
     },
     renderValue: row => {
@@ -242,11 +245,6 @@ export default function PlanFactMatrix<TTask extends Task = Task>({
             'data-plan-fact-highlighted': filterMode === 'highlight' && highlightedTaskIds?.has(row.task.id) ? '' : undefined,
           })}
           rowClassName={() => 'gantt-pf-row'}
-          rowBanner={row => row.isParent ? (
-            <div className="gantt-pf-parentRow" onClick={() => onTaskSelect?.(row.task.id)}>
-              {todayInWindow && <span className="gantt-pf-parentTodayLine" aria-hidden="true" style={{ left: todayDateIndex * dayWidth }} />}
-            </div>
-          ) : null}
           onActiveRowChange={onTaskSelect && (row => onTaskSelect(row.task.id))}
           selectionColor="var(--gantt-row-selected-border-color, #3974dc)"
           selectionFill="linear-gradient(var(--gantt-pf-selection-tint), var(--gantt-pf-selection-tint)), var(--sg-cell-background, transparent)"
