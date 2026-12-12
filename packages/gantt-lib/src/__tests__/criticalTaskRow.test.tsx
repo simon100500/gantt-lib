@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
 // PURPOSE: Verify default, explicit and status-driven task bar colors.
-// SCOPE: Task and summary fills, shared bracket progress, status precedence, overdue clipping and compact scales.
+// SCOPE: Task and summary fills, shared bracket progress, status precedence, overdue clipping at the indicator's trailing edge and compact scales.
 // INPUTS: Task rows, hierarchy, progress and critical/expired state.
 // OUTPUTS: Assertions on the rendered chart styles.
 // END_MODULE_CONTRACT
@@ -139,18 +139,19 @@ describe('Overdue segment ending at today', () => {
     overdueCutoff: 560,
   };
 
-  it('paints from the end of actual progress to the current-day coordinate', () => {
+  it('paints from the end of actual progress through the width of the current-day line', () => {
     const task = makeTask({ id: 'ongoing', startDate: '2026-02-11', endDate: '2026-02-20', progress: 20, color: '#236645' });
     const { container, rerender } = render(<TaskRow {...props} task={task} />);
 
     const bar = getBar(container);
     expect(bar.style.backgroundColor).toBe('rgb(35, 102, 69)');
-    expect(bar.style.backgroundImage).toBe('linear-gradient(to right, transparent 20%, var(--gantt-expired-color) 20% 160px, transparent 160px)');
+    const edge = 'calc(160px + var(--gantt-today-indicator-width, 0px))';
+    expect(bar.style.backgroundImage).toBe(`linear-gradient(to right, transparent 20%, var(--gantt-expired-color) 20% ${edge}, transparent ${edge})`);
 
     rerender(<TaskRow {...props} task={task} overridePosition={{ left: 480, width: 400 }} />);
     expect(bar.style.backgroundImage).toBe('');
     rerender(<TaskRow {...props} task={task} overridePosition={{ left: 440, width: 400 }} />);
-    expect(bar.style.backgroundImage).toContain('20% 120px');
+    expect(bar.style.backgroundImage).toContain('20% calc(120px + var(--gantt-today-indicator-width, 0px))');
   });
 
   it('clamps an unfinished past task to its end and skips work on track or in the future', () => {
@@ -182,9 +183,10 @@ describe('Overdue segment ending at today', () => {
     const child = makeTask({ id: 'work', parentId: 'group', startDate: '2026-02-11', endDate: '2026-02-20' });
     const { container } = render(<TaskRow {...props} task={parent} allTasks={[parent, child]} />);
     const bar = getBar(container);
+    const edge = 'calc(160px + var(--gantt-today-indicator-width, 0px))';
     expect(bar.style.getPropertyValue('--gantt-parent-progress-width')).toBe('10%');
     expect(bar.style.getPropertyValue('--gantt-parent-overdue-paint')).toBe(
-      'linear-gradient(to right, transparent var(--gantt-parent-progress-width), var(--gantt-expired-color) var(--gantt-parent-progress-width) 160px, transparent 160px)',
+      `linear-gradient(to right, transparent var(--gantt-parent-progress-width), var(--gantt-expired-color) var(--gantt-parent-progress-width) ${edge}, transparent ${edge})`,
     );
   });
 });

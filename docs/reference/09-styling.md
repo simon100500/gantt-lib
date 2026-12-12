@@ -27,7 +27,7 @@ Override these in any global CSS file to customize the chart appearance. All ove
 | `--gantt-progress-accepted` | `#22c55e` | Progress bar color when `progress === 100` and `accepted === true` |
 | `--gantt-expired-color` | `#ef4444` | Background color for expired (overdue) tasks when `highlightExpiredTasks={true}` |
 | `--gantt-today-indicator-color` | `#ef4444` | Color of the vertical "today" line |
-| `--gantt-today-indicator-width` | `2px` | Width of the vertical "today" line |
+| `--gantt-today-indicator-width` | `2px` | Width of the vertical Today line. Overdue fill in `until-today` mode extends to the right edge of this line. |
 | `--gantt-container-border-radius` | `0px` | Border radius of the chart container element |
 | `--gantt-parent-bar-color` | `#782fc4` | Color of parent task bars (gradient top section) |
 | `--gantt-parent-progress-lighten` | `0%` | Share of white blended into the progress fill of parent bars and their tips |

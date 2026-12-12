@@ -73,7 +73,7 @@ const formatCompositePreviewDate = (date: Date): string => {
 // SCOPE: Calculate task geometry, render themeable task affordances, plain in-bar labels, duration/progress/name/date labels and fixed-boundary markers, and preserve drag/dependency interactions with optional deferred cascade preview.
 // INPUTS: Task data including explicit colors, inherited default work and summary bar colors, and chart presentation and scheduling props.
 // OUTPUTS: Task and summary bar styling, labels and gestures; default colors are sourced from CSS.
-// OVERDUE: Clip the overdue fill at Today or cover the full painted width when the planned end has passed.
+// OVERDUE: Clip the overdue fill at the trailing edge of the Today indicator or cover the full painted width when the planned end has passed.
 // SUMMARY_PAINT: Progress and overdue fills use one coordinate system across the body and both bracket tips.
 // DEPENDS: core scheduling, geometry, useTaskDrag, GanttChart presentation props.
 // LINKS: M-SCHEDULE, GanttChart, type-TaskRowProps, fn-formatDateRangeLabel
@@ -146,7 +146,7 @@ export interface TaskRowProps {
   divider?: 'top' | 'bottom';
   /** Highlight expired/overdue tasks with red background */
   highlightExpiredTasks?: boolean;
-  /** Current-day x coordinate for split rendering. Undefined preserves the whole-bar style. */
+  /** Left edge of the current-day indicator for split rendering. Undefined preserves the whole-bar style. */
   overdueCutoff?: number;
   /** Show baseline line below the task bar */
   showBaseline?: boolean;
@@ -502,7 +502,7 @@ const TaskRow: React.FC<TaskRowProps> = React.memo(
     const showOverdueSegment = elapsedWidth > visualWidth * progressWidth / 100;
     // Narrow bars can paint wider than the scheduled width because of label padding.
     const fullyElapsed = elapsedWidth === visualWidth;
-    const overdueEnd = fullyElapsed ? '100%' : `${elapsedWidth}px`;
+    const overdueEnd = fullyElapsed ? '100%' : `calc(${elapsedWidth}px + var(--gantt-today-indicator-width, 0px))`;
     const progressStop = isVisualParent ? 'var(--gantt-parent-progress-width)' : `${progressWidth}%`;
     const overduePaint = showOverdueSegment
       ? `linear-gradient(to right, transparent ${progressStop}, ${EXPIRED_BAR_COLOR} ${progressStop} ${overdueEnd}, transparent ${overdueEnd})`
