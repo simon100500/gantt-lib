@@ -9,6 +9,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
 //   ROW_VISIBILITY: Alt+Tilde toggles the active group without editing grid data.
 //   HOST_VIEWPORT: A host may window both axes and reveal a logical cell in its own scroll container.
+//   HEADER_WINDOW: Each virtual column gap spans all header tiers and separates the rendered fragments of any column group it splits.
 //   INSERT_BELOW: Alt+Enter commits the configured editor before passing its row to the host for insertion.
 //   DELETE_ROWS: Shift+Delete sends the logical selection to the host outside editing, including rows outside the render window.
 //   SCOPE: Owns grid state (selection, active cell, editing, widths, column order, collapsed groups, fill/reorder drags, undo/redo history), visible column projection and nested sticky headers with summaries (read-only unless the host supplies summaryColumn.setValue), the frozen leading-columns pane (prop frozenColumnIds); delegates cell editors to M-GRID-EDITORS, value parsing/validation/formatting (incl. checkbox canon) and fill-series rules to M-GRID-UTILS.
@@ -1379,18 +1380,29 @@ export function SimpleGrid<T>({
     const result: HeaderEntry[][] = Array.from({ length: levels }, () => []);
     for (let level = 0; level < levels; level += 1) {
       let position = 0;
+      let previousGroup: HeaderEntry | undefined;
       for (const entry of renderedColumns) {
-        if (entry.index === null) { if (level === 0) result[level].push({ ...entry, start: position, end: position }); continue; }
+        if (entry.index === null) {
+          if (level === 0) result[level].push({ ...entry, rowSpan: levels, start: position, end: position });
+          previousGroup = undefined;
+          continue;
+        }
         const visiblePosition = position;
         position += 1;
         const path = columnProjection.paths.get(columns[entry.index].id) ?? [];
-        if (level > path.length) continue;
-        if (level === path.length) result[level].push({ ...entry, rowSpan: levels - level, start: visiblePosition, end: visiblePosition + 1 });
-        else {
-          const group = path[level];
-          const previous = result[level][result[level].length - 1];
-          if (previous?.group === group) { previous.colSpan! += 1; previous.width += entry.width; previous.end = visiblePosition + 1; }
-          else result[level].push({ index: null, width: entry.width, key: `group-${group.definition.id}`, group, colSpan: 1, start: visiblePosition, end: visiblePosition + 1 });
+        if (level >= path.length) {
+          previousGroup = undefined;
+          if (level === path.length) result[level].push({ ...entry, rowSpan: levels - level, start: visiblePosition, end: visiblePosition + 1 });
+          continue;
+        }
+        const group = path[level];
+        if (previousGroup?.group === group) {
+          previousGroup.colSpan! += 1;
+          previousGroup.width += entry.width;
+          previousGroup.end = visiblePosition + 1;
+        } else {
+          previousGroup = { index: null, width: entry.width, key: `group-${group.definition.id}-${entry.key}`, group, colSpan: 1, start: visiblePosition, end: visiblePosition + 1 };
+          result[level].push(previousGroup);
         }
       }
     }
@@ -3437,7 +3449,7 @@ export function SimpleGrid<T>({
                   </span>
                 </th>;
               }
-              if (entry.index === null) return <th aria-hidden="true" key={entry.key} style={{ padding: 0, border: 0, background: '#f7f8fa', position: 'sticky', top: 0, zIndex: 30 }} />;
+              if (entry.index === null) return <th aria-hidden="true" key={entry.key} rowSpan={entry.rowSpan} style={{ padding: 0, border: 0, background: '#f7f8fa', position: 'sticky', top: 0, zIndex: 30 }} />;
               const columnIndex = entry.index;
               const column = columns[columnIndex];
               const visibleIndex = visibleCols.indexOf(columnIndex);
