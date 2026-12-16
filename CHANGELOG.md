@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.200.15] - 2026-12-17
+
+### Fixes
+
+- Keep nested SimpleGrid column headers aligned with the corresponding data cells during horizontal scrolling.
+
 ## [0.200.14] - 2026-12-12
 
 ### Fixes
