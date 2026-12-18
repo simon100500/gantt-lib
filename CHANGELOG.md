@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.201.0] - 2026-12-18
+
+### Added
+
+- Read-only SimpleGrid now supports onSelectionChange with keyed ranges, Ctrl/Meta additions and exclusions across virtual windows.
+
 ## [0.200.15] - 2026-12-17
 
 ### Fixes

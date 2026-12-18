@@ -20,6 +20,7 @@
 //   SimpleGridMerge - rectangular merged-cell range: anchor (row, col) plus rowSpan/colSpan
 //   SimpleGridProps - top-level props including host-controlled inline renderRowDetails
 //   SimpleGridViewState - stable viewport anchor and selection for tab navigation
+//   SimpleGridSelection - opt-in read-only key-based selection: rectangle keys, toggled additions/exclusions and active cell
 //   SimpleGridColumnFilter - selected evaluated values for one column
 //   SimpleGridSort - stable single-column sort direction
 //   SimpleGridContextMenuContext / SimpleGridContextMenuItem - cell menu target, selection and custom actions
@@ -286,6 +287,17 @@ export interface SimpleGridViewState {
   selection?: {active:{rowKey?:string;rowIndex:number;columnId:string};focus:{rowKey?:string;rowIndex:number;columnId:string}} | null;
 }
 
+/** Opt-in read-only selection owned by the grid. The rectangle is represented
+ *  by all row/column keys inside it; Ctrl/Meta clicks record individual
+ *  additions outside or exclusions inside that rectangle. */
+export interface SimpleGridSelection {
+  rowKeys: string[];
+  columnIds: string[];
+  added: {rowKey: string; columnId: string}[];
+  excluded: {rowKey: string; columnId: string}[];
+  active: {rowKey: string; columnId: string};
+}
+
 export type SimpleGridRowDropPlacement = 'before' | 'inside' | 'end';
 
 export interface SimpleGridPasteRequest<T> {
@@ -316,6 +328,10 @@ export interface SimpleGridProps<T> {
   onEditPreview?: (row: T | null, columnId?: string) => void;
   createRow: () => T;
   readOnly?: boolean;
+  /** Opt-in for readOnly grids: the grid owns the selection range and reports
+   *  key-based changes (plain click resets, Shift/drag selects a rectangle,
+   *  Ctrl/Meta toggles arbitrary cells). Omit to keep legacy behavior. */
+  onSelectionChange?: (selection: SimpleGridSelection | null) => void;
   /** Cell menu: true for built-in commands, an array for custom commands, or a
    * factory to customize context.defaultItems. False/omitted keeps the browser menu. */
   contextMenu?: boolean | SimpleGridContextMenuItem<T>[] | ((context: SimpleGridContextMenuContext<T>) => SimpleGridContextMenuItem<T>[]);

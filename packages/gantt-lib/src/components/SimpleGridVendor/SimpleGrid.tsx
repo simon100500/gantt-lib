@@ -7,6 +7,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   RANGE_WRITES: A single-column paste or fill reports its source column with the resulting rows.
 //   FILL_SOURCES: Excluded sources keep their position in the range and do not write to the target.
 //   HOST_ACTIONS: Offer single-cell paste and Alt-based row shortcuts to an opted-in host outside text editing.
+//   READONLY_SELECTION: With readOnly + onSelectionChange, the grid owns a key-based rectangle plus Ctrl/Meta additions/exclusions, emits only on real selection changes and returns null on reset.
 //   ROW_VISIBILITY: Alt+Tilde toggles the active group without editing grid data.
 //   HOST_VIEWPORT: A host may window both axes and reveal a logical cell in its own scroll container.
 //   HEADER_WINDOW: Each virtual column gap spans all header tiers and separates the rendered fragments of any column group it splits.
@@ -27,6 +28,7 @@ import type {SimpleGridCellTableProps} from "./types";
 //   headerLabelCharacters - automatic gutter width for host-provided sheet labels; rowHeaderWidth optionally fixes its width
 //   shared selection / onNavigateOut - optional single-cell coordination and vertical boundary handoff across grids
 //   SimpleGrid - controlled grid with nested collapsible headers, computed summaries, row insertion, per-key resize and viewport virtualization
+//   Read-only selection - opt-in onSelectionChange reports rectangle keys in row/column slices without a row-by-column product; Ctrl/Meta toggles arbitrary cells, plain click resets, Shift/drag builds a rectangle
 //   renderRowDetails / rowDetailsAppearance - inline child area with isolated events and native flat/raised presentation
 //   Row-height handle - bottom gutter-selected row only; paired bars resize/reset the entire selected row range
 //   Header gestures - first drag selects whole rows/columns; a subsequent grab inside that selection reorders the block
@@ -77,7 +79,7 @@ import { createPortal } from 'react-dom';
 import {resolveViewCell,useGridViewState} from './viewState';
 
 import { SimpleGridAutocompleteEditor, SimpleGridChipDisplay, SimpleGridMultiSelectEditor, SimpleGridTextEditor } from './editors';
-import type { SimpleGridColumn, SimpleGridColumnGroup, SimpleGridColumnFilter, SimpleGridSort, SimpleGridMerge, SimpleGridProps, SimpleGridEditorProps, SimpleGridContextMenuContext, SimpleGridContextMenuItem, SimpleGridCellComment, SimpleGridCommentTarget, SimpleGridRowDropPlacement } from './types';
+import type { SimpleGridColumn, SimpleGridColumnGroup, SimpleGridColumnFilter, SimpleGridSort, SimpleGridMerge, SimpleGridProps, SimpleGridEditorProps, SimpleGridContextMenuContext, SimpleGridContextMenuItem, SimpleGridCellComment, SimpleGridCommentTarget, SimpleGridRowDropPlacement, SimpleGridSelection } from './types';
 import { ContextMenu } from './ContextMenu';
 import { CommentMarker } from './comments';
 import { CellDatePicker } from './DatePicker';
@@ -401,6 +403,7 @@ export function SimpleGrid<T>({
   externalUndoRedo = false,
   createRow,
   readOnly = false,
+  onSelectionChange,
   contextMenu = false,
   rowHeight = 22,
   rowHeights,
@@ -725,6 +728,14 @@ export function SimpleGrid<T>({
     )) setGroupRowEditor(null);
   }, [groupRowEditor, collapsedGroups, sourceRows, rowKey]);
   const [focus, setFocus] = useState<CellIndex | null>(()=>resolveViewCell(viewState?.selection?.focus,visibleRowKeys,navCols.map(index=>columns[index].id)));
+  const selectionInteraction = readOnly && Boolean(onSelectionChange);
+  const onSelectionChangeRef = useRef(onSelectionChange);
+  onSelectionChangeRef.current = onSelectionChange;
+  const [selectionOverrides, setSelectionOverrides] = useState<{
+    added: Map<string, {rowKey: string; columnId: string}>;
+    excluded: Map<string, {rowKey: string; columnId: string}>;
+  }>(() => ({ added: new Map(), excluded: new Map() }));
+  const selectionPointerHandledRef = useRef<{ rowIndex: number; navIndex: number; action: 'select' | 'extend' | 'toggle' } | null>(null);
   const viewRestore=useGridViewState(wrapperRef,{state:viewState,onChange:onViewStateChange,keys:visibleRowKeys,ids:navCols.map(index=>columns[index].id),active,focus});
   const previousViewState=useRef(viewState);
   useLayoutEffect(()=>{
@@ -1514,7 +1525,18 @@ export function SimpleGrid<T>({
   useEffect(() => {
     if (!dragging) return;
     pointerMovedRef.current = false; // a drag starts at the pointer: no move yet
-    const stop = () => setDragging(false);
+    const stop = () => {
+      if (selectionInteraction) {
+        if (pointerMovedRef.current) selectionPointerHandledRef.current = null;
+        else {
+          const handled = selectionPointerHandledRef.current;
+          if (handled) window.setTimeout(() => {
+            if (selectionPointerHandledRef.current === handled) selectionPointerHandledRef.current = null;
+          }, 0);
+        }
+      }
+      setDragging(false);
+    };
     const onMove = () => { pointerMovedRef.current = true; };
     const onScroll = () => { pointerMovedRef.current = false; };
     const onLeave = () => stop(); // button released (or lost) outside the window: don't leave the drag stuck
@@ -1530,7 +1552,7 @@ export function SimpleGrid<T>({
       document.documentElement.removeEventListener('mouseleave', onLeave);
       window.removeEventListener('blur', onLeave);
     };
-  }, [dragging]);
+  }, [dragging, selectionInteraction]);
 
   const selection = useMemo(() => {
     if (!active || !focus) return null;
@@ -1546,6 +1568,112 @@ export function SimpleGrid<T>({
     && rowIndex >= selection.min.row && rowIndex <= selection.max.row
     && navIndex >= selection.min.navIndex && navIndex <= selection.max.navIndex
   ), [selection]);
+
+  // START_BLOCK_READONLY_SELECTION
+  const selectionCellKey = (rowKeyValue: string, columnId: string) => `${rowKeyValue}\u0000${columnId}`;
+
+  const clearSelectionOverrides = useCallback(() => {
+    if (!selectionInteraction) return;
+    setSelectionOverrides((previous) => previous.added.size === 0 && previous.excluded.size === 0
+      ? previous
+      : { added: new Map(), excluded: new Map() });
+  }, [selectionInteraction]);
+
+  const cellSelectionSelected = useCallback((rowIndex: number, navIndex: number) => {
+    if (!selection || navIndex < 0) return false;
+    if (!selectionInteraction) return inSelection(rowIndex, navIndex);
+    const row = rows[rowIndex];
+    const column = columns[navCols[navIndex]];
+    if (!row || !column) return false;
+    const id = selectionCellKey(rowKey(row), column.id);
+    const inRectangle = rowIndex >= selection.min.row && rowIndex <= selection.max.row
+      && navIndex >= selection.min.navIndex && navIndex <= selection.max.navIndex;
+    return inRectangle ? !selectionOverrides.excluded.has(id) : selectionOverrides.added.has(id);
+  }, [selection, selectionInteraction, inSelection, rows, columns, navCols, rowKey, selectionOverrides]);
+
+  const toggleSelectionCell = useCallback((rowIndex: number, navIndex: number) => {
+    if (!selectionInteraction) return;
+    const row = rows[rowIndex];
+    const column = columns[navCols[navIndex]];
+    if (!row || !column) return;
+    const cell = { rowKey: rowKey(row), columnId: column.id };
+    const id = selectionCellKey(cell.rowKey, cell.columnId);
+    if (!active || !focus) {
+      setActive({ row: rowIndex, navIndex });
+      setFocus({ row: rowIndex, navIndex });
+      clearSelectionOverrides();
+      return;
+    }
+    const minRow = singleCellSelection ? active.row : Math.min(active.row, focus.row);
+    const maxRow = singleCellSelection ? active.row : Math.max(active.row, focus.row);
+    const minNav = singleCellSelection ? active.navIndex : Math.min(active.navIndex, focus.navIndex);
+    const maxNav = singleCellSelection ? active.navIndex : Math.max(active.navIndex, focus.navIndex);
+    const inside = rowIndex >= minRow && rowIndex <= maxRow && navIndex >= minNav && navIndex <= maxNav;
+    setSelectionOverrides((previous) => {
+      const added = new Map(previous.added);
+      const excluded = new Map(previous.excluded);
+      if (inside) {
+        if (excluded.has(id)) excluded.delete(id);
+        else {
+          added.delete(id);
+          excluded.set(id, cell);
+        }
+      } else if (added.has(id)) added.delete(id);
+      else {
+        excluded.delete(id);
+        added.set(id, cell);
+      }
+      return { added, excluded };
+    });
+  }, [active, clearSelectionOverrides, columns, focus, navCols, rowKey, rows, selectionInteraction, singleCellSelection]);
+
+  // Keys are collected from row/column slices, never by walking the product.
+  const selectionPayload = useMemo<SimpleGridSelection | null>(() => {
+    if (!selectionInteraction || !active || !focus) return null;
+    const activeRow = rows[active.row];
+    const activeColumn = columns[navCols[active.navIndex]];
+    if (!activeRow || !activeColumn) return null;
+    const minRow = singleCellSelection ? active.row : Math.min(active.row, focus.row);
+    const maxRow = singleCellSelection ? active.row : Math.max(active.row, focus.row);
+    const minNav = singleCellSelection ? active.navIndex : Math.min(active.navIndex, focus.navIndex);
+    const maxNav = singleCellSelection ? active.navIndex : Math.max(active.navIndex, focus.navIndex);
+    const rowKeys: string[] = [];
+    for (let rowIndex = minRow; rowIndex <= maxRow; rowIndex += 1) {
+      const row = rows[rowIndex];
+      if (row) rowKeys.push(rowKey(row));
+    }
+    const columnIds: string[] = [];
+    for (let navIndex = minNav; navIndex <= maxNav; navIndex += 1) {
+      const column = columns[navCols[navIndex]];
+      if (column) columnIds.push(column.id);
+    }
+    return {
+      rowKeys,
+      columnIds,
+      added: Array.from(selectionOverrides.added.values()),
+      excluded: Array.from(selectionOverrides.excluded.values()),
+      active: { rowKey: rowKey(activeRow), columnId: activeColumn.id },
+    };
+  }, [selectionInteraction, active, focus, singleCellSelection, rows, rowKey, columns, navCols, selectionOverrides]);
+  const selectionPayloadSignature = useMemo(() => {
+    if (!selectionInteraction) return '';
+    return selectionPayload ? JSON.stringify(selectionPayload) : 'null';
+  }, [selectionInteraction, selectionPayload]);
+  const lastSelectionPayloadRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!selectionInteraction) {
+      lastSelectionPayloadRef.current = undefined;
+      return;
+    }
+    if (lastSelectionPayloadRef.current === undefined) {
+      lastSelectionPayloadRef.current = selectionPayloadSignature;
+      return;
+    }
+    if (lastSelectionPayloadRef.current === selectionPayloadSignature) return;
+    lastSelectionPayloadRef.current = selectionPayloadSignature;
+    onSelectionChangeRef.current?.(selectionPayload);
+  }, [selectionInteraction, selectionPayloadSignature, selectionPayload]);
+  // END_BLOCK_READONLY_SELECTION
 
   // Mini-formulas: «=A1&"Б"» is stored verbatim and evaluated lazily for
   // display. The memo lives per render; the stack breaks reference cycles.
@@ -1875,6 +2003,7 @@ export function SimpleGrid<T>({
       if (!activatesPeer && !clicksOutside) return;
       if (editing && !commitEdit()) cancelEdit();
       setActive(null); setFocus(null); setGutterSelection(null); setColumnSelection(null);
+      clearSelectionOverrides();
       setCopiedRange(null); setDragging(false); setEditing(false); setEditError(null);
     };
     document.addEventListener('mousedown', clearSelectionOutsideGrid, true);
@@ -1883,7 +2012,7 @@ export function SimpleGrid<T>({
       document.removeEventListener('mousedown', clearSelectionOutsideGrid, true);
       document.removeEventListener('focusin', clearSelectionOutsideGrid, true);
     };
-  }, [active, cancelEdit, clearSelectionOnOutsideClick, commitEdit, editing, selectionScope]);
+  }, [active, cancelEdit, clearSelectionOnOutsideClick, clearSelectionOverrides, commitEdit, editing, selectionScope]);
   // END_BLOCK_SHARED_SELECTION
 
   // START_BLOCK_ROW_ACTIONS
@@ -2117,13 +2246,15 @@ export function SimpleGrid<T>({
     }
     if (extend && !singleCellSelection) {
       setFocus(target);
+      clearSelectionOverrides();
     } else {
       setActive(target);
       setFocus(target);
+      clearSelectionOverrides();
     }
     scrollCellIntoView(target.row, target.navIndex);
     focusGrid();
-  }, [active, bannerKeys, rowKey, focus, focusGrid, navCols, navIndexOf, merges, rows, scrollCellIntoView, onNavigateOut, singleCellSelection]);
+  }, [active, bannerKeys, rowKey, focus, focusGrid, navCols, navIndexOf, merges, rows, scrollCellIntoView, onNavigateOut, singleCellSelection, clearSelectionOverrides]);
 
   /** Move right/left from the active cell, optionally wrapping to the next row (Tab). */
   const moveHorizontal = useCallback((delta: number, wrap: boolean) => {
@@ -2150,8 +2281,9 @@ export function SimpleGrid<T>({
   const selectAll = useCallback(() => {
     setActive({ row: 0, navIndex: 0 });
     setFocus({ row: rows.length - 1, navIndex: navCols.length - 1 });
+    clearSelectionOverrides();
     focusGrid();
-  }, [focusGrid, navCols.length, rows.length]);
+  }, [focusGrid, navCols.length, rows.length, clearSelectionOverrides]);
 
   /** Clear every editable cell of the selection (Delete / cut). */
   const clearSelection = useCallback(() => {
@@ -2427,7 +2559,7 @@ export function SimpleGrid<T>({
       if (reorderRef.current) { reorderRef.current = null; setReorder(null); return; } // a reorder drag dies without moving anything
       if (fillDragRef.current) { cancelFillDrag(); return; } // an autofill drag dies without touching the data
       if (editing) { setEditing(false); setEditError(null); focusGrid(); }
-      else { setActive(null); setFocus(null); }
+      else { setActive(null); setFocus(null); clearSelectionOverrides(); }
       return;
     }
     if (event.key.startsWith('Arrow')) {
@@ -2514,6 +2646,25 @@ export function SimpleGrid<T>({
     // A failed commit no longer traps the user: clicking another cell drops the
     // invalid draft (mouse-away cancels), then the clicked cell is selected.
     if (editing && !commitEdit()) cancelEdit();
+    if (selectionInteraction) {
+      if (event.ctrlKey || event.metaKey) {
+        pointerMovedRef.current = false;
+        selectionPointerHandledRef.current = { rowIndex, navIndex, action: 'toggle' };
+        toggleSelectionCell(rowIndex, navIndex);
+        setEditing(false);
+        setEditError(null);
+        setDragging(false);
+        scrollCellIntoView(rowIndex, navIndex);
+        focusGrid();
+        return;
+      }
+      selectionPointerHandledRef.current = {
+        rowIndex,
+        navIndex,
+        action: event.shiftKey && active && !singleCellSelection ? 'extend' : 'select',
+      };
+      clearSelectionOverrides();
+    }
     if (event.shiftKey && active && !singleCellSelection) {
       setFocus({ row: rowIndex, navIndex });
     } else {
@@ -2530,6 +2681,7 @@ export function SimpleGrid<T>({
   const handleCellMouseOver = (rowIndex: number, navIndex: number) => {
     if (fillDragRef.current) { if (pointerMovedRef.current) updateFillTarget(rowIndex, navIndex); return; }
     if (!dragging || navIndex < 0 || !pointerMovedRef.current) return; // a scroll moved the cells, not the pointer
+    if (selectionInteraction) clearSelectionOverrides();
     setFocus({ row: rowIndex, navIndex });
   };
 
@@ -2537,6 +2689,51 @@ export function SimpleGrid<T>({
   const handleCellClick = (event: ReactMouseEvent<HTMLTableCellElement>, rowIndex: number, navIndex: number) => {
     if (navIndex < 0) return;
     if ((event.target as HTMLElement).closest('[data-sg-editor]') || ((event.target as HTMLElement).closest('[data-sg-portal]') && !wrapperRef.current?.contains(event.target as Node))) return;
+    if (selectionInteraction) {
+      const action: 'select' | 'extend' | 'toggle' = event.ctrlKey || event.metaKey
+        ? 'toggle'
+        : event.shiftKey && active && !singleCellSelection ? 'extend' : 'select';
+      const handled = selectionPointerHandledRef.current;
+      if (handled) {
+        selectionPointerHandledRef.current = null;
+        if (handled.rowIndex === rowIndex && handled.navIndex === navIndex && handled.action === action) {
+          const column = columns[navCols[navIndex]];
+          if (!pointerMovedRef.current) {
+            if (event.detail <= 1) column?.onCellClick?.(rows[rowIndex]);
+            if (column?.openOnActivate && cellEditable(navCols[navIndex], rowIndex)) startEditingAt(rowIndex, navIndex);
+          }
+          return;
+        }
+      }
+      const column = columns[navCols[navIndex]];
+      if (!pointerMovedRef.current) {
+        if (event.detail <= 1) column?.onCellClick?.(rows[rowIndex]);
+        if (column?.openOnActivate && cellEditable(navCols[navIndex], rowIndex)) {
+          startEditingAt(rowIndex, navIndex);
+          return;
+        }
+      }
+      setEditing(false);
+      setEditError(null);
+      if (event.ctrlKey || event.metaKey) {
+        pointerMovedRef.current = false;
+        toggleSelectionCell(rowIndex, navIndex);
+        setDragging(false);
+        scrollCellIntoView(rowIndex, navIndex);
+        focusGrid();
+        return;
+      }
+      clearSelectionOverrides();
+      if (event.shiftKey && active && !singleCellSelection) {
+        setFocus({ row: rowIndex, navIndex });
+      } else {
+        setActive({ row: rowIndex, navIndex });
+        setFocus({ row: rowIndex, navIndex });
+      }
+      scrollCellIntoView(rowIndex, navIndex);
+      focusGrid();
+      return;
+    }
     // The browser's click follows mousedown. It must preserve the Shift anchor
     // instead of collapsing the range just established by mousedown.
     if (event.shiftKey && active && !singleCellSelection) {
@@ -3655,11 +3852,20 @@ export function SimpleGrid<T>({
                 const mergeCrossesFreeze = visiblePosition >= 0 && visiblePosition < frozenCount
                   && visiblePosition + colSpan - 1 >= frozenCount;
                 const frozenCell = visiblePosition >= 0 && visiblePosition < frozenCount && !mergeCrossesFreeze;
-                const selected = navIndex >= 0
-                  ? !isActive && inSelection(rowIndex, navIndex)
-                  // A system cell paints only when the selection covers the whole width.
-                  : fullWidthSelection && selection !== null && rowIndex >= selection.min.row && rowIndex <= selection.max.row;
-                const inRange = !selected && !isActive ? false : inSelection(rowIndex, navIndex);
+                const effectiveReadonlySelection = selectionInteraction
+                  ? (navIndex >= 0
+                    ? cellSelectionSelected(rowIndex, navIndex)
+                    : fullWidthSelection && selection !== null && rowIndex >= selection.min.row && rowIndex <= selection.max.row)
+                  : false;
+                const selected = selectionInteraction
+                  ? effectiveReadonlySelection
+                  : navIndex >= 0
+                    ? !isActive && inSelection(rowIndex, navIndex)
+                    // A system cell paints only when the selection covers the whole width.
+                    : fullWidthSelection && selection !== null && rowIndex >= selection.min.row && rowIndex <= selection.max.row;
+                const inRange = selectionInteraction
+                  ? effectiveReadonlySelection
+                  : !selected && !isActive ? false : inSelection(rowIndex, navIndex);
                 const inFillTarget = !inRange && fillTarget !== null
                   && rowIndex >= fillTarget.min.row && rowIndex <= fillTarget.max.row
                   && navIndex >= fillTarget.min.navIndex && navIndex <= fillTarget.max.navIndex;

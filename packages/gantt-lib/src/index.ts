@@ -1,6 +1,6 @@
 // START_MODULE_CONTRACT
-// PURPOSE: Export configurable task action API.
-// SCOPE: Public chart exports and standalone access to the same SimpleGrid used by the task list.
+// PURPOSE: Export configurable task action API and public SimpleGrid selection types.
+// SCOPE: Public chart exports, standalone SimpleGrid access and its opt-in read-only selection contract.
 // INPUTS: Optional consumer action/menu renderers and task callbacks.
 // OUTPUTS: Capability-checked row operations and typed host paste requests.
 // END_MODULE_CONTRACT
@@ -49,7 +49,7 @@ export { ResourceTimelineChart } from './components/ResourceTimelineChart';
 export { TableMatrix } from './components/TableMatrix';
 export { PlanFactMatrix } from './components/PlanFactMatrix';
 export { SimpleGrid } from './components/SimpleGridVendor/SimpleGrid';
-export type { SimpleGridColumn, SimpleGridOption, SimpleGridPasteRequest, SimpleGridProps } from './components/SimpleGridVendor/types';
+export type { SimpleGridColumn, SimpleGridOption, SimpleGridPasteRequest, SimpleGridProps, SimpleGridSelection } from './components/SimpleGridVendor/types';
 
 // UI Components
 export { Input, type InputProps } from './components/ui/Input';
